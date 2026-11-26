@@ -1,18 +1,17 @@
-"""Tkinter interface to drive a Newport ESP300 and stream feedback over TCP."""
+"""Tkinter interface to drive a Newport ESP300 and stream feedback over UDP."""
 import json
 import os
 import tkinter as tk
-from datetime import datetime
 from tkinter import messagebox, ttk
 
 from esp300 import BAUDRATE, ESP300, PORT
-from feedback import FeedbackServer
+from feedback import UdpSender
 
 CONFIG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.json")
 DEFAULT_CONFIG = {
     "axis_names": ["X", "Y", "Z"],
-    "tcp_host": "127.0.0.1",
-    "tcp_port": 5000,
+    "udp_ip": "127.0.0.1",
+    "udp_port": 5000,
     "period_ms": 500,
 }
 
@@ -101,23 +100,22 @@ class App(tk.Tk):
             f.pack(fill="x", padx=5, pady=3)
             self.axes.append(f)
 
-        # tcp feedback
-        bot = ttk.LabelFrame(self, text="TCP feedback")
+        # udp feedback
+        bot = ttk.LabelFrame(self, text="UDP feedback (actual, target) per axis")
         bot.pack(fill="x", padx=5, pady=5)
-        self.host = tk.StringVar(value=self.cfg["tcp_host"])
-        self.tcp_port = tk.StringVar(value=str(self.cfg["tcp_port"]))
+        self.host = tk.StringVar(value=self.cfg["udp_ip"])
+        self.udp_port = tk.StringVar(value=str(self.cfg["udp_port"]))
         self.period = tk.StringVar(value=str(self.cfg["period_ms"]))
-        ttk.Label(bot, text="Host").pack(side="left")
-        ttk.Combobox(bot, textvariable=self.host, width=12,
-                     values=["127.0.0.1", "0.0.0.0"]).pack(side="left")
+        ttk.Label(bot, text="IP").pack(side="left")
+        ttk.Entry(bot, textvariable=self.host, width=14).pack(side="left")
         ttk.Label(bot, text="Port").pack(side="left")
-        ttk.Entry(bot, textvariable=self.tcp_port, width=6).pack(side="left")
+        ttk.Entry(bot, textvariable=self.udp_port, width=6).pack(side="left")
         ttk.Label(bot, text="Period (ms)").pack(side="left")
         ttk.Entry(bot, textvariable=self.period, width=6).pack(side="left")
-        self.btn_tcp = ttk.Button(bot, text="Start", command=self.toggle_tcp)
-        self.btn_tcp.pack(side="left", padx=5)
-        self.tcp_status = tk.StringVar(value="Stopped")
-        ttk.Label(bot, textvariable=self.tcp_status).pack(side="left")
+        self.btn_udp = ttk.Button(bot, text="Start", command=self.toggle_udp)
+        self.btn_udp.pack(side="left", padx=5)
+        self.udp_status = tk.StringVar(value="Stopped")
+        ttk.Label(bot, textvariable=self.udp_status).pack(side="left")
 
         ttk.Button(self, text="Save settings", command=self.save_config).pack(pady=5)
 
@@ -144,41 +142,38 @@ class App(tk.Tk):
         if self.dev:
             self.dev.stop_all()
 
-    # --- tcp -------------------------------------------------------------
-    def toggle_tcp(self):
+    # --- udp -------------------------------------------------------------
+    def toggle_udp(self):
         if self.server:
             self.server.stop()
             self.server = None
-            self.btn_tcp.config(text="Start")
-            self.tcp_status.set("Stopped")
+            self.btn_udp.config(text="Start")
+            self.udp_status.set("Stopped")
             return
         try:
-            self.server = FeedbackServer(self.host.get(), int(self.tcp_port.get()))
-            self.server.start()
-            self.btn_tcp.config(text="Stop")
+            self.server = UdpSender(self.host.get(), int(self.udp_port.get()))
+            self.btn_udp.config(text="Stop")
+            self.udp_status.set(f"Sending to {self.host.get()}:{self.udp_port.get()}")
         except Exception as e:
             self.server = None
-            messagebox.showerror("TCP", str(e))
+            messagebox.showerror("UDP", str(e))
 
     # --- periodic read + feedback ---------------------------------------
     def poll(self):
-        data = {"time": datetime.now().isoformat(timespec="milliseconds"), "axes": []}
+        values = []
         for ax in self.axes:
             if not (self.dev and ax.enabled.get()):
                 continue
             try:
-                pos = self.dev.position(ax.axis)
-                moving = self.dev.is_moving(ax.axis)
-                ax.pos.set(f"{pos:.4f}")
-                data["axes"].append({"axis": ax.axis, "name": ax.name.get(),
-                                     "position": pos, "moving": moving})
+                actual_pos = self.dev.position(ax.axis)
+                target_pos = self.dev.target_position(ax.axis)
+                ax.pos.set(f"{actual_pos:.4f}")
+                values += [actual_pos, target_pos]
             except Exception:
                 ax.pos.set("error")
 
-        if self.server:
-            self.server.send(data)
-            self.tcp_status.set(f"Running on {self.host.get()}:{self.tcp_port.get()} "
-                                f"- {self.server.client_count()} client(s)")
+        if self.server and values:
+            self.server.send(values)
 
         try:
             period = max(50, int(self.period.get()))
@@ -190,8 +185,8 @@ class App(tk.Tk):
     def save_config(self):
         self.cfg.update({
             "axis_names": [ax.name.get() for ax in self.axes],
-            "tcp_host": self.host.get(),
-            "tcp_port": int(self.tcp_port.get()),
+            "udp_ip": self.host.get(),
+            "udp_port": int(self.udp_port.get()),
             "period_ms": int(self.period.get()),
         })
         with open(CONFIG_FILE, "w", encoding="utf-8") as f:

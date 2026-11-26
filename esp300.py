@@ -70,6 +70,9 @@ class ESP300:
     def position(self, axis):
         return float(self.query(f"{axis}TP"))
 
+    def target_position(self, axis):
+        return float(self.query(f"{axis}DP?"))
+
     def is_moving(self, axis):
         # MD? returns 1 when motion is done, 0 while moving
         return self.query(f"{axis}MD?") == "0"

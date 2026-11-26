@@ -1,6 +1,6 @@
 # ESP300
 
-Small Python tool to drive a Newport ESP300 controller over RS-232 (pyserial) with a Tkinter GUI, and stream axis positions over TCP (localhost or LAN).
+Small Python tool to drive a Newport ESP300 controller over RS-232 (pyserial) with a Tkinter GUI, and stream axis positions over UDP to Dewetron OXYGEN (localhost or LAN).
 
 ## Installation
 
@@ -22,19 +22,23 @@ Defaults: **COM14**, **19200 baud**, 8N1, RTS/CTS handshake (editable in the GUI
 - Absolute / relative move, Home, velocity, Motor ON/OFF, per-axis Stop and STOP ALL
 - Periodic read of positions (`nTP`) and motion state (`nMD?`)
 
-## Feedback TCP
+## UDP feedback (Dewetron OXYGEN)
 
-In the *TCP feedback* box pick the host (`127.0.0.1` for local only, `0.0.0.0` for LAN), the port and the period in ms, then hit *Start*.
-Every connected client gets one JSON line per period:
+In the *UDP feedback* box set the target IP (`127.0.0.1` for the same PC, or the OXYGEN PC IP on the LAN), the port and the period in ms, then hit *Start*.
 
-```json
-{"time": "2026-11-26T09:00:00.123", "axes": [{"axis": 1, "name": "X", "position": 1.2345, "moving": false}]}
+Each period one datagram is sent, packed like this for every enabled axis, in axis order:
+
+```python
+struct.pack('<ff', actual_pos, target_pos)
 ```
 
-Test client:
+So with 3 axes enabled: `X_actual, X_target, Y_actual, Y_target, Z_actual, Z_target` (6 x float32, little-endian, 24 bytes).
+`actual_pos` comes from `nTP`, `target_pos` from `nDP?`.
+
+Test listener (don't run it at the same time as OXYGEN on the same port):
 
 ```
-python tcp_client.py 127.0.0.1 5000
+python udp_client.py 5000
 ```
 
 ## ESP300 commands used
@@ -48,5 +52,6 @@ python tcp_client.py 127.0.0.1 5000
 | `nVAx` | velocity |
 | `nST` / `ST` | stop axis / all |
 | `nTP` | read position |
+| `nDP?` | read target position |
 | `nMD?` | motion done |
 | `TB?` | last error |
