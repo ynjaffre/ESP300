@@ -18,53 +18,7 @@ Defaults: **COM14**, **19200 baud**, 8N1, RTS/CTS handshake (editable in the GUI
 
 ## Separate read-only parameter check
 
-Disconnect the motion GUI first, then run:
-
-```
-python esp300_check.py
-```
-
-Select an axis (names are read from `config.json`), enter the required test
-resolution in **mm**, then click *Verifier*. Optionally enter the stage
-manufacturer's minimum incremental motion (MIM), also in mm. Defaults remain
-COM14 / 19200 baud. Only the selected axis is queried; no motion, motor enable,
-parameter write, reset or error-buffer clearing command is sent.
-
-The report reads the unit label (`SN?`), feedback configuration (`ZB?`),
-configured encoder increment (`SU?`) when encoder feedback is enabled, or
-full-step increment (`FR?`) and, where applicable, microstep factor (`QS?`).
-It also reads velocity (`VA?`), acceleration/deceleration (`AC?`/`AG?`) and
-software limits (`SL?`/`SR?`). It flags a configured increment or supplied MIM
-coarser than the requirement, invalid increments/negative motion parameters and inconsistent
-software limits. A failed/missing response aborts the read with an explicit
-error, not a passing report.
-
-Linear unit labels (mm, micrometers, inches and their subunits) are converted
-to mm for comparison. Counts, motor steps, angular or unknown labels cannot
-be compared to mm without additional calibration. **SN is only a label**:
-even a valid linear label does not prove that the configured scale matches
-the physical stage. Disabled encoder feedback is explicitly inconclusive.
-The stepper increment follows the interpretation used by the EPICS ESP300
-driver, and is not treated as proof of mechanical resolution.
-
-For a requirement of **1 mm**, the report recommends **one decimal in mm**
-(display increment 0.1 mm). This is a readability convention, not a tolerance
-or an automatic change to the main GUI. Neither its four-decimal display nor
-the UDP float32 format is changed. Display rounding does **not** change
-the encoder/resolver, position scale, controller resolution or servo tuning.
-Do not change SU, FR, QS or PID gains just to remove displayed digits.
-
-This is a numerical consistency check, **not metrological acceptance**:
-encoder calibration, accuracy, repeatability, backlash and following error
-under load still require the stage/sensor specifications and independent
-measurements. It does not identify a resolver model or tune its electronics.
-
-Command references:
-[PyMeasure ESP300](https://pymeasure.readthedocs.io/en/latest/api/instruments/newport/esp300.html)
-for basic queries and unit codes (documentation only: PyMeasure is not installed
-or used by this project), and the
-[EPICS ESP300 driver](https://github.com/epics-motor/motorNewport/blob/master/newportApp/src/drvESP300.cc)
-for feedback bits and the SU/FR/QS interpretation.
+See the [verification procedure](procedure_verification.md) (in French).
 
 ## Features
 
