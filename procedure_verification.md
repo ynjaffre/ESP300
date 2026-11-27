@@ -6,11 +6,17 @@ effacement du tampon d'erreurs. Elle interroge uniquement l'axe sélectionné.
 
 ## Téléchargements et versions
 
-Pour un PC Windows 64 bits, télécharger **Python 3.15.2** depuis sa
-[page officielle](https://www.python.org/downloads/release/python-3152/) et
-choisir *Windows installer (64-bit)*. Pendant l'installation, conserver les
-composants pip et Tcl/Tk nécessaires à l'interface. Cette version est proposée
-pour l'installation ; le projet n'a pas été testé ici avec Python 3.15.2.
+Pour un PC Windows 64 bits, utiliser **Python 3.12 ou 3.13**, au maximum :
+
+- [Python 3.13.17](https://www.python.org/downloads/release/python-31317/)
+- [Python 3.12.10](https://www.python.org/downloads/release/python-31210/)
+
+Sur la page choisie, sélectionner *Windows installer (64-bit)*. Pendant
+l'installation, conserver les composants pip et Tcl/Tk nécessaires à l'interface.
+Ces installateurs ne contiennent pas nécessairement les derniers correctifs de
+sécurité : les versions plus récentes de ces branches sont publiées en code
+source uniquement. Vérifier les mises à jour et les contraintes de sécurité
+avant utilisation.
 
 La dépendance série est [pySerial 3.5](https://pypi.org/project/pyserial/3.5/).
 Elle s'installe avec la commande ci-dessous : inutile de télécharger un
@@ -21,12 +27,15 @@ plus récent**, sans imposer une version exacte. PyMeasure n'est pas nécessaire
 
 1. Déconnecter ou fermer l'interface de pilotage avant la vérification.
 2. Dans un terminal ouvert dans le dossier du projet, installer les dépendances
-   avec `python -m pip install -r requirements.txt`.
+   avec `py -3.13 -m pip install -r requirements.txt` (ou `py -3.12 -m pip
+   install -r requirements.txt` pour Python 3.12).
 3. Lancer l'outil :
 
    ```sh
-   python esp300_check.py
+   py -3.13 esp300_check.py
    ```
+
+   Avec Python 3.12, utiliser `py -3.12 esp300_check.py`.
 
 4. Vérifier le port série et le débit : par défaut, **COM14 / 19200 bauds**.
 5. Sélectionner l'axe ; les noms proviennent de `config.json`.
