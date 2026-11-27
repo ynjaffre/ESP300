@@ -61,7 +61,8 @@ measurements. It does not identify a resolver model or tune its electronics.
 
 Command references:
 [PyMeasure ESP300](https://pymeasure.readthedocs.io/en/latest/api/instruments/newport/esp300.html)
-for basic queries and unit codes, and the
+for basic queries and unit codes (documentation only: PyMeasure is not installed
+or used by this project), and the
 [EPICS ESP300 driver](https://github.com/epics-motor/motorNewport/blob/master/newportApp/src/drvESP300.cc)
 for feedback bits and the SU/FR/QS interpretation.
 

@@ -1,11 +1,12 @@
 """Tkinter interface to drive a Newport ESP300 and stream feedback over UDP."""
 import json
 import os
+import socket
+import struct
 import tkinter as tk
 from tkinter import messagebox, ttk
 
 from esp300 import BAUDRATE, ESP300, PORT
-from feedback import UdpSender
 
 CONFIG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.json")
 DEFAULT_CONFIG = {
@@ -145,13 +146,14 @@ class App(tk.Tk):
     # --- udp -------------------------------------------------------------
     def toggle_udp(self):
         if self.server:
-            self.server.stop()
+            self.server.close()
             self.server = None
             self.btn_udp.config(text="Start")
             self.udp_status.set("Stopped")
             return
         try:
-            self.server = UdpSender(self.host.get(), int(self.udp_port.get()))
+            self.udp_addr = (self.host.get(), int(self.udp_port.get()))
+            self.server = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             self.btn_udp.config(text="Stop")
             self.udp_status.set(f"Sending to {self.host.get()}:{self.udp_port.get()}")
         except Exception as e:
@@ -173,7 +175,7 @@ class App(tk.Tk):
                 ax.pos.set("error")
 
         if self.server and values:
-            self.server.send(values)
+            self.server.sendto(struct.pack("<" + "f" * len(values), *values), self.udp_addr)
 
         try:
             period = max(50, int(self.period.get()))
@@ -194,7 +196,7 @@ class App(tk.Tk):
 
     def on_close(self):
         if self.server:
-            self.server.stop()
+            self.server.close()
         if self.dev:
             self.dev.close()
         self.destroy()
