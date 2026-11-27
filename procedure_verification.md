@@ -4,6 +4,19 @@ Cette procédure effectue une vérification numérique en lecture seule, sans
 déplacement, activation du moteur, écriture de paramètre, réinitialisation ni
 effacement du tampon d'erreurs. Elle interroge uniquement l'axe sélectionné.
 
+## Téléchargements et versions
+
+Pour un PC Windows 64 bits, télécharger **Python 3.15.2** depuis sa
+[page officielle](https://www.python.org/downloads/release/python-3152/) et
+choisir *Windows installer (64-bit)*. Pendant l'installation, conserver les
+composants pip et Tcl/Tk nécessaires à l'interface. Cette version est proposée
+pour l'installation ; le projet n'a pas été testé ici avec Python 3.15.2.
+
+La dépendance série est [pySerial 3.5](https://pypi.org/project/pyserial/3.5/).
+Elle s'installe avec la commande ci-dessous : inutile de télécharger un
+installateur séparé. Le fichier `requirements.txt` demande pySerial **3.5 ou
+plus récent**, sans imposer une version exacte. PyMeasure n'est pas nécessaire.
+
 ## Préparation et lancement
 
 1. Déconnecter ou fermer l'interface de pilotage avant la vérification.
