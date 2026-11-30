@@ -25,6 +25,9 @@ reading positions; it does not change the controller configuration. Stop and
 motor-off commands remain available. A failed axis read prevents the whole UDP
 packet from being sent for that cycle. `SN?` is only a unit label, not proof of
 the physical scale: independently verify the stage calibration before moving.
+After a serial response timeout, disconnect and reconnect before retrying.
+Serial reads run on the GUI thread and may delay the software stop buttons;
+use an independent hardware emergency stop when controlling motion.
 
 ## Separate read-only parameter check
 

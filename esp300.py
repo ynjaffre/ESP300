@@ -20,6 +20,7 @@ class ESP300:
             rtscts=True,
         )
         self.lock = threading.Lock()
+        self.synchronized = True
 
     def close(self):
         if self.ser.is_open:
@@ -32,9 +33,18 @@ class ESP300:
 
     def query(self, cmd):
         with self.lock:
-            self.ser.reset_input_buffer()
-            self.ser.write((cmd + "\r").encode("ascii"))
-            return self.ser.readline().decode("ascii", errors="ignore").strip()
+            if not self.synchronized:
+                raise ValueError("Serial response timed out; disconnect and reconnect.")
+            try:
+                self.ser.reset_input_buffer()
+                self.ser.write((cmd + "\r").encode("ascii"))
+                response = self.ser.readline().decode("ascii", errors="ignore").strip()
+            except (serial.SerialException, OSError):
+                self.synchronized = False
+                raise
+            if not response:
+                self.synchronized = False
+            return response
 
     # --- commands --------------------------------------------------------
     def version(self):

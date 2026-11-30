@@ -1,5 +1,6 @@
 import socket
 import struct
+import threading
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -9,6 +10,21 @@ from esp300_gui import App, AxisFrame
 
 
 class UnitSafetyTests(unittest.TestCase):
+    def test_timeout_blocks_later_queries_until_reconnection_but_stop_works(self):
+        dev = ESP300.__new__(ESP300)
+        dev.lock = threading.Lock()
+        dev.synchronized = True
+        dev.ser = Mock()
+        dev.ser.readline.side_effect = [b"", b"2\r"]
+        with self.assertRaises(ValueError):
+            dev.require_mm(1)
+        with self.assertRaises(ValueError):
+            dev.require_mm(2)
+        dev.stop(2)
+        self.assertEqual(dev.ser.write.call_args_list, [
+            unittest.mock.call(b"1SN?\r"), unittest.mock.call(b"2ST\r"),
+        ])
+
     def test_require_mm_checks_reply(self):
         dev = ESP300.__new__(ESP300)
         dev.query = Mock()
