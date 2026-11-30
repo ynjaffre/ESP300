@@ -1,22 +1,39 @@
 import unittest
 
-from esp300_check import display_decimals, make_report, positive_number, read_parameters
+from esp300_check import (
+    apply_configuration_step,
+    configuration_commands,
+    display_decimals,
+    make_report,
+    positive_number,
+    read_parameters,
+)
 
 
 class FakeDevice:
     def __init__(self, **overrides):
         self.commands = []
         self.responses = {
-            "SN?": "2", "ZB?": "100H", "SU?": "0.001",
+            "SN?": "2", "TP": "0.001", "ZB?": "100H", "SU?": "0.001",
             "FR?": "0.01", "QS?": "10",
             "VA?": "1", "AC?": "2", "AG?": "2",
-            "SL?": "-50", "SR?": "50",
+            "SL?": "-50", "SR?": "50", "ZS?": "1H", "MD?": "1",
         }
         self.responses.update(overrides)
+        self.writes = []
 
     def query(self, command):
         self.commands.append(command)
         return self.responses[command[1:]]
+
+    def write(self, command):
+        self.writes.append(command)
+        if "SU" in command:
+            self.responses["SU?"] = command.split("SU", 1)[1]
+
+    def require_mm(self, axis):
+        if self.query(f"{axis}SN?") != "2":
+            raise ValueError("mm required")
 
 
 class ParameterCheckTests(unittest.TestCase):
@@ -37,15 +54,20 @@ class ParameterCheckTests(unittest.TestCase):
         values = read_parameters(dev, 2)
         self.assertEqual(
             dev.commands,
-            ["2SN?", "2ZB?", "2SU?", "2VA?", "2AC?", "2AG?", "2SL?", "2SR?"],
+            ["2SN?", "2TP", "2ZB?", "2SU?", "2VA?", "2AC?", "2AG?", "2SL?", "2SR?", "2ZS?"],
         )
-        report = make_report(values, 1, 0.01)
+        report = make_report(values, 1, 0.01, suggested_su=0.0001)
         self.assertIn("COHERENCE NUMERIQUE DES PARAMETRES EXAMINES", report)
         self.assertIn("1 decimale(s)", report)
         self.assertIn("VA? = 1.0 mm/s", report)
         self.assertIn("AC? = 2.0 mm/s2", report)
         self.assertIn("AG? = 2.0 mm/s2", report)
-        self.assertIn("ne permet", report)
+        self.assertIn("Position lue par le controleur (TP) : 0.001 mm.", report)
+        self.assertIn("Rapport resolution demandee / SU? : 1000", report)
+        self.assertIn("FR? = 0.01 mm", make_report(
+            read_parameters(FakeDevice(**{"ZB?": "0H", "FR?": "0.01"}), 3), 0.1
+        ))
+        self.assertIn("RECOMMANDATION A CONFIRMER", report)
         self.assertNotIn("Ne pas modifier SU, FR, QS", report)
 
     def test_exact_resolution_threshold_and_coarser_increment(self):
@@ -79,7 +101,7 @@ class ParameterCheckTests(unittest.TestCase):
         report = make_report(read_parameters(FakeDevice(**{"ZB?": "300H"}), 1), 1)
         self.assertIn("interpretation non confirmee", report)
         report = make_report(read_parameters(FakeDevice(**{"ZB?": "301H"}), 1), 1)
-        self.assertIn("Autres bits non interpretes : 0x1", report)
+        self.assertIn("Bit 0 - detection d'erreur de retour : active", report)
 
     def test_stepper_branch_never_certifies_measured_resolution(self):
         for flags, query_microsteps in (("0H", False), ("200H", True)):
@@ -91,6 +113,11 @@ class ParameterCheckTests(unittest.TestCase):
             report = make_report(values, 1, 0.01)
             self.assertIn("VERIFICATION INCOMPLETE", report)
             self.assertIn("Retour codeur desactive", report)
+            self.assertIn(
+                "Rapport resolution demandee / FR? / QS?"
+                if query_microsteps else "Rapport resolution demandee / FR?",
+                report,
+            )
 
     def test_invalid_read_stops_instead_of_shifting_responses(self):
         for response in ("", "garbage", "nan", "inf"):
@@ -98,6 +125,11 @@ class ParameterCheckTests(unittest.TestCase):
             with self.subTest(response=response), self.assertRaises(ValueError):
                 read_parameters(dev, 1)
             self.assertEqual(dev.commands[-1], "1SU?")
+        for command in ("ZB?", "ZS?"):
+            dev = FakeDevice(**{command: "-100H"})
+            with self.subTest(command=command), self.assertRaises(ValueError):
+                read_parameters(dev, 1)
+            self.assertEqual(dev.commands[-1], f"1{command}")
 
     def test_invalid_settings_and_mechanical_resolution(self):
         for overrides in (
@@ -122,8 +154,69 @@ class ParameterCheckTests(unittest.TestCase):
         values = read_parameters(FakeDevice(**{"SL?": "0", "SR?": "0"}), 1)
         report = make_report(values, 1, 0.01)
         self.assertIn("VERIFICATION INCOMPLETE", report)
-        self.assertIn("protection par limites", report)
+        self.assertIn("limites actives", report)
         self.assertNotIn("INCOHERENCES DETECTEES", report)
+
+    def test_limit_range_is_checked_only_when_enabled_in_zs(self):
+        values = read_parameters(
+            FakeDevice(**{"SL?": "5", "SR?": "4", "ZS?": "0H"}), 1
+        )
+        report = make_report(values, 1, 0.01)
+        self.assertIn("ne sont pas appliquees", report)
+        self.assertNotIn("Les limites logicielles ne sont pas ordonnees", report)
+
+        values = read_parameters(
+            FakeDevice(**{"SL?": "5", "SR?": "4", "ZS?": "1H"}), 1
+        )
+        report = make_report(values, 1, 0.01)
+        self.assertIn("Les limites logicielles ne sont pas ordonnees", report)
+
+    def test_suggested_su_is_user_reported_and_not_inferred(self):
+        values = read_parameters(FakeDevice(**{"SU?": "0.1"}), 2)
+        report = make_report(values, 0.1, suggested_su=0.0001)
+        self.assertIn("SU?=0.1 mm", report)
+        self.assertIn("SU=0.0001 mm est la valeur rapportee", report)
+        self.assertIn("2SU0.0001 ; 2QD ; SM", report)
+
+    def test_configuration_sequence_is_fixed_and_validated(self):
+        self.assertEqual(
+            configuration_commands(2, "0.0001"),
+            ["2SU0.0001", "2QD", "SM"],
+        )
+        for axis in (0, 4):
+            with self.subTest(axis=axis), self.assertRaises(ValueError):
+                configuration_commands(axis, 0.0001)
+
+    def test_configuration_step_requires_stationary_mm_axis_and_encoder(self):
+        dev = FakeDevice()
+        apply_configuration_step(dev, 2, "SU", 0.0001)
+        self.assertEqual(dev.writes, ["2SU0.0001"])
+        self.assertEqual(dev.responses["SU?"], "0.0001")
+
+        for overrides, step, expected in (
+            ({"MD?": "0"}, "SU", "Arreter"),
+            ({"ZB?": "0H"}, "SU", "retour codeur"),
+            ({"ZB?": "-100H"}, "SU", "negative"),
+            ({"SN?": "1"}, "QD", "mm required"),
+        ):
+            dev = FakeDevice(**overrides)
+            with self.subTest(overrides=overrides), self.assertRaisesRegex(ValueError, expected):
+                apply_configuration_step(dev, 2, step, 0.0001)
+            self.assertEqual(dev.writes, [])
+
+    def test_qd_requires_the_proposed_su_value(self):
+        dev = FakeDevice(**{"SU?": "0.1"})
+        with self.assertRaisesRegex(ValueError, "QD annule"):
+            apply_configuration_step(dev, 2, "QD", 0.0001)
+        self.assertEqual(dev.writes, [])
+
+        dev = FakeDevice(**{"SU?": "0.0001"})
+        apply_configuration_step(dev, 2, "QD", 0.0001)
+        self.assertEqual(dev.writes, ["2QD"])
+
+    def test_only_documented_configuration_steps_are_allowed(self):
+        with self.assertRaisesRegex(ValueError, "non autorisee"):
+            apply_configuration_step(FakeDevice(), 2, "2PA100", 0.0001)
 
 
 if __name__ == "__main__":

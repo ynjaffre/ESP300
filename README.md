@@ -29,7 +29,7 @@ After a serial response timeout, disconnect and reconnect before retrying.
 Serial reads run on the GUI thread and may delay the software stop buttons;
 use an independent hardware emergency stop when controlling motion.
 
-## Separate read-only parameter check
+## Separate parameter check
 
 See the [verification procedure](procedure_verification.md) (in French).
 

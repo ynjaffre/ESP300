@@ -1,8 +1,8 @@
-# Vérification des paramètres de l'ESP300
+# Vérification et correction contrôlée de l'ESP300
 
-Cette procédure effectue une vérification numérique en lecture seule, sans
-déplacement, activation du moteur, écriture de paramètre, réinitialisation ni
-effacement du tampon d'erreurs. Elle interroge uniquement l'axe sélectionné.
+La vérification lit les paramètres sans déplacement ni modification. Une
+séquence de correction facultative est ensuite proposée pour l'axe 2 ; aucune
+commande de cette séquence n'est envoyée sans confirmation individuelle.
 
 ## Téléchargements et versions
 
@@ -21,7 +21,7 @@ avant utilisation.
 La dépendance série est [pySerial 3.5](https://pypi.org/project/pyserial/3.5/).
 Elle s'installe avec la commande ci-dessous : inutile de télécharger un
 installateur séparé. Le fichier `requirements.txt` demande pySerial **3.5 ou
-plus récent**, sans imposer une version exacte. PyMeasure n'est pas nécessaire.
+plus récent**, sans imposer une version exacte.
 
 ## Environnement Python et proxy
 
@@ -115,7 +115,8 @@ Installer ensuite les dépendances :
 4. Sélectionner l'axe ; les noms proviennent de `config.json`.
 5. Saisir la résolution demandée en **mm** et, si elle est connue, la valeur
    constructeur du déplacement minimal incrémental (MIM), également en mm.
-6. Cliquer sur **Verifier**, puis consulter le rapport.
+   6. Pour l'axe 2, garder ou ajuster le champ **SU proposé** (mm). Cliquer sur
+      **Verifier**, puis consulter le rapport avant d'envoyer une commande.
 
 ## Lecture du rapport
 
@@ -123,16 +124,21 @@ L'outil lit l'unité déclarée (`SN?`) et la configuration du retour (`ZB?`).
 Si le retour codeur est actif, il lit l'incrément codeur configuré (`SU?`).
 Sinon, il lit le pas moteur (`FR?`) et, si applicable, le facteur de micropas
 (`QS?`). Il lit aussi la vitesse (`VA?`), l'accélération et la décélération
-(`AC?` et `AG?`), ainsi que les limites logicielles (`SL?` et `SR?`). Les
-positions et limites sont en mm, la vitesse en mm/s et l'accélération ainsi
-que la décélération en mm/s².
+(`AC?` et `AG?`), la position instantanée lue (`TP`), les limites (`SL?` et
+`SR?`) et leur configuration (`ZS?`). Les positions et limites sont en mm, la
+vitesse en mm/s et l'accélération ainsi que la décélération en mm/s².
 
-Le rapport indique l'état des bits 8 et 9 de `ZB?`. Selon le pilote EPICS, le
-bit 8 indique le retour codeur ; si ce retour est désactivé, le bit 9 indique
-le positionnement pas-à-pas en boucle fermée. Par exemple `300H` correspond à
-768 en décimal : les deux bits sont à 1 et le pilote utilise `SU?`. L'effet
-précis du bit 9 quand le bit 8 est aussi à 1 n'a pas été confirmé. Les autres
-bits éventuellement présents sont affichés sans interprétation.
+`TP` est une lecture de position courante, pas le pas moteur (`FR?`) ni une
+mesure de résolution mécanique. L'interface principale affiche `TP` avec
+quatre décimales ; le nombre de décimales est un format d'affichage.
+Le ratio de résolution nomme également le paramètre utilisé (`SU?`, `FR?` ou
+`FR? / QS?`) pour qu'il soit clair d'où vient l'incrément.
+
+Le rapport décode les bits 0 à 2, 8 et 9 de `ZB?`, et les bits 0 à 2 de
+`ZS?`. `ZS?` précise notamment si les limites `SL?`/`SR?` sont actives.
+Par exemple `ZB? = 300H` correspond à 768 en décimal : les bits 8 et 9 sont
+à 1 et le pilote utilise `SU?`. L'effet précis du bit 9 quand le bit 8 est
+aussi à 1 n'a pas été confirmé.
 
 Le rapport signale notamment un incrément configuré ou un MIM supérieur à la
 résolution demandée, des incréments invalides, des paramètres de mouvement
@@ -140,9 +146,8 @@ négatifs ou des limites logicielles incohérentes. Une réponse manquante ou
 invalide interrompt la lecture : elle ne donne pas un résultat favorable.
 Sans MIM renseigné, avec un retour codeur désactivé ou avec une vitesse,
 accélération ou décélération nulle, la vérification reste incomplète.
-Lorsque `SL?` et `SR?` valent tous les deux zéro, le rapport ne les traite pas
-comme une incohérence, mais ne confirme pas que la protection par limites
-logicielles est active.
+Les valeurs `SL?` et `SR?` sont interprétées selon le bit 0 de `ZS?` ; deux
+limites à zéro ne sont pas déclarées incohérentes à elles seules.
 
 Seuls les axes déclarés en mm (`SN? = 2`) sont acceptés : si l'unité est
 différente ou illisible, la lecture est interrompue sans conversion ni
@@ -165,10 +170,31 @@ nécessitent les spécifications de la platine et du capteur ainsi que des
 mesures indépendantes. L'outil n'identifie pas le modèle de resolver et ne
 règle pas son électronique.
 
-## Références techniques
+## Séquence facultative pour l'axe 2
 
-- [PyMeasure ESP300](https://pymeasure.readthedocs.io/en/latest/api/instruments/newport/esp300.html) :
-  documentation des commandes de base et des codes d'unité. PyMeasure n'est
-  ni installé ni utilisé par le projet.
+Le champ **SU proposé** est initialisé à `0.0001 mm`, valeur rapportée comme
+fonctionnelle par l'utilisateur sur cet axe. Ce n'est pas une valeur déduite
+des mesures ni une spécification constructeur. Le rapport la recommande
+seulement si elle diffère de `SU?` et si le bit 8 de `ZB?` active le retour
+codeur.
+
+Avant de l'appliquer, vérifier la documentation de la platine et prévoir une
+mesure physique indépendante. `SU` change l'échelle codeur interprétée par le
+contrôleur ; valider un petit déplacement mesuré avant tout grand déplacement.
+Fermer l'interface de pilotage et s'assurer que l'axe est arrêté.
+
+Le panneau de commande présente une suite fixe et non éditable :
+
+1. `2SU0.0001` (ou la valeur saisie), puis lecture de `SU?` pour vérifier la
+   valeur écrite.
+2. `2QD` pour mettre à jour le pilote programmable.
+3. `SM` pour sauvegarder les réglages de façon persistante.
+
+Cliquer sur **Exécuter la prochaine commande** puis confirmer chaque étape.
+Après une erreur, la suite n'est pas envoyée automatiquement. `SM` est une
+écriture persistante ; ne la confirmer qu'après avoir vérifié les réglages.
+
+## Référence technique
+
 - [Pilote EPICS ESP300](https://github.com/epics-motor/motorNewport/blob/master/newportApp/src/drvESP300.cc) :
   bits de configuration du retour et interprétation de SU, FR et QS.

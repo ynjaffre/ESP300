@@ -24,6 +24,53 @@ def display_decimals(resolution):
     return max(0, -increment.adjusted())
 
 
+def parse_hex_response(text):
+    value = int(text.strip().upper().removesuffix("H"), 16)
+    if value < 0:
+        raise ValueError("Valeur de bits negative invalide.")
+    return value
+
+
+def configuration_commands(axis, su_value):
+    if axis not in (1, 2, 3):
+        raise ValueError("Axe invalide.")
+    value = positive_number(str(su_value))
+    return [f"{axis}SU{value:.12g}", f"{axis}QD", "SM"]
+
+
+def apply_configuration_step(dev, axis, step, su_value):
+    if step not in ("SU", "QD", "SM"):
+        raise ValueError("Commande de configuration non autorisee.")
+    dev.require_mm(axis)
+    moving = dev.query(f"{axis}MD?")
+    if moving not in ("0", "1"):
+        raise ValueError(f"{axis}MD? : reponse invalide {moving!r}.")
+    if moving == "0":
+        raise ValueError("Arreter l'axe avant de modifier sa configuration.")
+
+    if step == "SU":
+        flags = parse_hex_response(dev.query(f"{axis}ZB?"))
+        if not flags & 0x100:
+            raise ValueError("SU s'applique seulement si le retour codeur est actif (bit 8 de ZB?).")
+        value = positive_number(str(su_value))
+        dev.write(f"{axis}SU{value:.12g}")
+        actual = float(dev.query(f"{axis}SU?"))
+        if not math.isclose(actual, value, rel_tol=1e-9, abs_tol=1e-12):
+            raise ValueError(f"SU? renvoie {actual:g}, valeur demandee {value:g}.")
+    elif step == "QD":
+        current_su = float(dev.query(f"{axis}SU?"))
+        expected_su = positive_number(str(su_value))
+        if not math.isclose(
+            current_su, expected_su, rel_tol=1e-9, abs_tol=1e-12
+        ):
+            raise ValueError(
+                f"SU?={current_su:g}; QD annule car la valeur cible n'est pas configuree."
+            )
+        dev.write(f"{axis}QD")
+    else:
+        dev.write("SM")
+
+
 def read_parameters(dev, axis):
     """Query only documented read commands; stop at any untrustworthy response."""
     values = {}
@@ -45,7 +92,8 @@ def read_parameters(dev, axis):
 
     if read("SN?", int) != 2:
         raise ValueError(f"{axis}SN? : l'axe doit etre configure en mm.")
-    flags = read("ZB?", lambda text: int(text.strip().upper().removesuffix("H"), 16))
+    read("TP", float)
+    flags = read("ZB?", parse_hex_response)
     if flags < 0:
         raise ValueError("ZB? : configuration negative invalide.")
     if flags & 0x100:
@@ -59,10 +107,11 @@ def read_parameters(dev, axis):
     read("AG?", float)
     read("SL?", float)
     read("SR?", float)
+    read("ZS?", parse_hex_response)
     return values
 
 
-def make_report(values, resolution_mm, minimum_motion_mm=None):
+def make_report(values, resolution_mm, minimum_motion_mm=None, suggested_su=None):
     if values["SN?"] != 2:
         raise ValueError("SN? : l'axe doit etre configure en mm.")
     lines = [
@@ -73,7 +122,7 @@ def make_report(values, resolution_mm, minimum_motion_mm=None):
         "",
         "Parametres lus (positions en mm, vitesse en mm/s, acceleration en mm/s2) :",
     ]
-    units = {"VA?": " mm/s", "AC?": " mm/s2", "AG?": " mm/s2",
+    units = {"TP": " mm", "VA?": " mm/s", "AC?": " mm/s2", "AG?": " mm/s2",
              "SL?": " mm", "SR?": " mm", "SU?": " mm", "FR?": " mm"}
     lines.extend(f"  {command} = {value}{units.get(command, '')}" for command, value in values.items())
     problems = []
@@ -81,9 +130,15 @@ def make_report(values, resolution_mm, minimum_motion_mm=None):
     flags = values["ZB?"]
     lines += [
         "", "Unite declaree : mm",
+        f"Position lue par le controleur (TP) : {values['TP']:g} mm.",
+        "Cette valeur instantanee n'est pas le pas configure ni une resolution mesuree.",
+        "L'interface principale affiche TP avec 4 decimales ; le format ne prouve pas la precision.",
         f"ZB? : 0x{flags:X} ({flags} decimal)",
         f"  Bit 8 - retour codeur : {'active' if flags & 0x100 else 'desactive'}",
         f"  Bit 9 : {'1' if flags & 0x200 else '0'}",
+        f"  Bit 0 - detection d'erreur de retour : {'active' if flags & 1 else 'desactive'}",
+        f"  Bit 1 - couper le moteur sur erreur : {'active' if flags & 2 else 'desactive'}",
+        f"  Bit 2 - arreter le mouvement sur erreur : {'active' if flags & 4 else 'desactive'}",
     ]
     if not flags & 0x100:
         lines.append(
@@ -92,14 +147,23 @@ def make_report(values, resolution_mm, minimum_motion_mm=None):
         )
     elif flags & 0x200:
         lines.append("  Bit 9 avec retour codeur actif : interpretation non confirmee.")
-    if flags & ~0x300:
-        lines.append(f"  Autres bits non interpretes : 0x{flags & ~0x300:X}")
+    if flags & ~0x307:
+        lines.append(f"  Autres bits : 0x{flags & ~0x307:X} (non decrits ici)")
+    zslimits = values["ZS?"]
+    lines += [
+        f"ZS? : 0x{zslimits:X} ({zslimits} decimal)",
+        f"  Bit 0 - activation des limites logicielles : {'active' if zslimits & 1 else 'desactive'}",
+        f"  Bit 1 - couper le moteur sur limite : {'active' if zslimits & 2 else 'desactive'}",
+        f"  Bit 2 - arreter le mouvement sur limite : {'active' if zslimits & 4 else 'desactive'}",
+    ]
     if flags & 0x100:
         increment = values["SU?"]
         source = "SU? (increment codeur configure)"
+        ratio_variable = "SU?"
     else:
         increment = values["FR?"]
         source = "FR? (pas moteur configure)"
+        ratio_variable = "FR?"
         if flags & 0x200:
             microsteps = values["QS?"]
             if microsteps <= 0:
@@ -108,6 +172,7 @@ def make_report(values, resolution_mm, minimum_motion_mm=None):
             else:
                 increment /= microsteps
                 source = "FR? / QS? (increment de commande, pas une mesure)"
+                ratio_variable = "FR? / QS?"
         unknowns.append(
             "Retour codeur desactive (bit 8 de ZB?) : une position commandee "
             "ne prouve pas la position mecanique reelle."
@@ -119,13 +184,15 @@ def make_report(values, resolution_mm, minimum_motion_mm=None):
         elif increment > resolution_mm:
             problems.append("L'increment configure depasse la resolution demandee.")
         else:
-            lines.append(f"Rapport resolution demandee / increment : {resolution_mm / increment:g}")
+            lines.append(
+                f"Rapport resolution demandee / {ratio_variable} : "
+                f"{resolution_mm / increment:g}"
+            )
             lines.append("Increment configure suffisamment fin sur le plan numerique.")
-    if values["SL?"] == 0 and values["SR?"] == 0:
-        unknowns.append(
-            "SL? et SR? sont tous deux a zero : la protection par limites "
-            "logicielles n'est pas verifiee."
-        )
+    if not zslimits & 1:
+        unknowns.append("Bit 0 de ZS? desactive : les limites logicielles ne sont pas appliquees.")
+    elif values["SL?"] == 0 and values["SR?"] == 0:
+        unknowns.append("SL? et SR? sont a zero avec les limites actives : verifier avant mouvement.")
     elif values["SL?"] >= values["SR?"]:
         problems.append("Les limites logicielles ne sont pas ordonnees (SL? >= SR?).")
     elif values["SR?"] - values["SL?"] < resolution_mm:
@@ -147,6 +214,19 @@ def make_report(values, resolution_mm, minimum_motion_mm=None):
         if minimum_motion_mm > resolution_mm:
             problems.append("Le MIM constructeur depasse la resolution demandee.")
 
+    if suggested_su is not None and flags & 0x100:
+        current_su = values["SU?"]
+        if not math.isclose(current_su, suggested_su, rel_tol=1e-9, abs_tol=1e-12):
+            lines += [
+                "",
+                f"RECOMMANDATION A CONFIRMER : SU?={current_su:g} mm ; "
+                f"SU={suggested_su:g} mm est la valeur rapportee comme fonctionnelle sur l'axe 2.",
+                "Cette valeur vient de votre essai, pas du MIM ni d'un calcul du diagnostic.",
+                "SU change l'echelle codeur interpretee par le controleur : valider d'abord "
+                "un petit deplacement mesure.",
+                "Suite conseillee : " + " ; ".join(configuration_commands(2, suggested_su)),
+            ]
+
     if problems:
         verdict = "INCOHERENCES DETECTEES"
     elif unknowns:
@@ -156,23 +236,18 @@ def make_report(values, resolution_mm, minimum_motion_mm=None):
     lines += ["", verdict]
     lines.extend(f"ATTENTION : {text}" for text in problems)
     lines.extend(f"NON VERIFIE : {text}" for text in unknowns)
-    if flags & 0x100:
-        lines += [
-            "",
-            "SU? indique l'echelle codeur configuree ; le rapport seul ne permet",
-            "pas de determiner une nouvelle valeur ni de valider la distance reelle.",
-            "Comparer avec la configuration connue et la mesure physique avant modification.",
-        ]
     return "\n".join(lines)
 
 
 class CheckApp(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title("ESP300 - verification des parametres (lecture seule)")
+        self.title("ESP300 - verification et reglages confirmes")
         self.geometry("920x680")
         self.results = queue.Queue()
         self.busy = False
+        self.busy_step = False
+        self.pending_commands = []
 
         form = ttk.Frame(self, padding=8)
         form.pack(fill="x")
@@ -186,26 +261,41 @@ class CheckApp(tk.Tk):
         self.axis = tk.StringVar(value=self.axis_labels[0])
         self.resolution = tk.StringVar(value="1")
         self.minimum_motion = tk.StringVar()
+        self.suggested_su = tk.StringVar(value="0.0001")
         fields = [
             ("Port", self.port),
             ("Baud", self.baud),
             ("Resolution souhaitee (mm)", self.resolution),
             ("MIM constructeur (mm, facultatif)", self.minimum_motion),
+            ("SU propose (mm, axe 2, a confirmer)", self.suggested_su),
         ]
         for row, (label, variable) in enumerate(fields):
             ttk.Label(form, text=label).grid(row=row, column=0, sticky="w")
             ttk.Entry(form, textvariable=variable).grid(row=row, column=1, sticky="ew")
-        ttk.Label(form, text="Axe").grid(row=4, column=0, sticky="w")
+        ttk.Label(form, text="Axe").grid(row=5, column=0, sticky="w")
         ttk.Combobox(
             form, textvariable=self.axis, values=self.axis_labels, state="readonly"
-        ).grid(row=4, column=1, sticky="ew")
+        ).grid(row=5, column=1, sticky="ew")
         self.button = ttk.Button(form, text="Verifier", command=self.start_check)
-        self.button.grid(row=5, column=0, columnspan=2, pady=8)
+        self.button.grid(row=6, column=0, columnspan=2, pady=8)
         ttk.Label(
             self, text="Fermer/deconnecter l'interface de pilotage avant cette verification."
         ).pack(anchor="w", padx=8)
         self.status = tk.StringVar(value="Pret. Aucun mouvement ne sera demande.")
         ttk.Label(self, textvariable=self.status).pack(anchor="w", padx=8, pady=4)
+        command_frame = ttk.LabelFrame(self, text="Commandes de correction (une a la fois)")
+        command_frame.pack(fill="x", padx=8, pady=4)
+        self.commands = tk.Text(command_frame, height=3, state="disabled")
+        self.commands.pack(fill="x", padx=4, pady=4)
+        ttk.Label(
+            command_frame,
+            text="Ordre documente : SU, QD puis SM. Chaque commande demande confirmation.",
+        ).pack(anchor="w", padx=4)
+        self.apply_button = ttk.Button(
+            command_frame, text="Executer la prochaine commande", command=self.apply_next
+        )
+        self.apply_button.pack(anchor="e", padx=4, pady=4)
+        self.apply_button.configure(state="disabled")
         output = ttk.Frame(self)
         output.pack(fill="both", expand=True, padx=8, pady=8)
         self.report = tk.Text(output, wrap="word", state="disabled")
@@ -233,26 +323,30 @@ class CheckApp(tk.Tk):
                 positive_number(self.minimum_motion.get())
                 if self.minimum_motion.get().strip() else None
             )
+            suggested_su = positive_number(self.suggested_su.get())
             baud = int(self.baud.get())
             if baud <= 0 or not self.port.get().strip():
                 raise ValueError("Verifier le port et le baudrate.")
         except ValueError as exc:
             messagebox.showerror("Parametres invalides", str(exc))
             return
-        if self.busy:
+        if self.busy or self.busy_step or self.pending_commands:
             return
         axis = self.axis_labels.index(self.axis.get()) + 1
+        self.pending_commands = []
+        self.apply_button.configure(state="disabled")
+        self.show_commands("")
         self.busy = True
         self.button.configure(state="disabled")
         self.show_report("")
         self.status.set("Lecture des parametres en cours...")
         threading.Thread(
             target=self.check,
-            args=(self.port.get().strip(), baud, axis, resolution, minimum_motion),
+            args=(self.port.get().strip(), baud, axis, resolution, minimum_motion, suggested_su),
             daemon=True,
         ).start()
 
-    def check(self, port, baud, axis, resolution, minimum_motion):
+    def check(self, port, baud, axis, resolution, minimum_motion, suggested_su):
         try:
             dev = ESP300(port, baud)
             try:
@@ -260,25 +354,104 @@ class CheckApp(tk.Tk):
             finally:
                 dev.close()
             report = f"Axe {axis} - {port}, {baud} bauds\n\n"
-            report += make_report(values, resolution, minimum_motion)
+            report += make_report(
+                values, resolution, minimum_motion,
+                suggested_su if axis == 2 else None,
+            )
         except (serial.SerialException, OSError, ValueError) as exc:
-            self.results.put((False, str(exc)))
+            self.results.put(("check", False, str(exc), None, None))
         else:
-            self.results.put((True, report))
+            setup = (port, baud, axis, suggested_su)
+            self.results.put(("check", True, report, values, setup))
+
+    def show_commands(self, text):
+        self.commands.configure(state="normal")
+        self.commands.delete("1.0", "end")
+        self.commands.insert("1.0", text)
+        self.commands.configure(state="disabled")
+
+    def apply_next(self):
+        if self.busy or self.busy_step or not self.pending_commands:
+            return
+        step_name, command = self.pending_commands[0]
+        descriptions = {
+            "SU": "Modifier l'echelle codeur SU.",
+            "QD": "Mettre a jour le pilote programmable (QD).",
+            "SM": "Sauvegarder les reglages de facon persistante (SM).",
+        }
+        if not messagebox.askyesno(
+            "Confirmer la commande",
+            f"{descriptions[step_name]}\n\nCommande : {command}\n\nContinuer ?",
+        ):
+            return
+        port, baud, axis, su_value = self.current_setup
+        self.busy_step = True
+        self.button.configure(state="disabled")
+        self.apply_button.configure(state="disabled")
+        self.status.set(f"Execution de {command}...")
+        threading.Thread(
+            target=self.apply_step,
+            args=(port, baud, axis, step_name, su_value),
+            daemon=True,
+        ).start()
+
+    def apply_step(self, port, baud, axis, step_name, su_value):
+        try:
+            dev = ESP300(port, baud)
+            try:
+                apply_configuration_step(dev, axis, step_name, su_value)
+            finally:
+                dev.close()
+        except (serial.SerialException, OSError, ValueError) as exc:
+            self.results.put(("step", False, str(exc), None, None))
+        else:
+            self.results.put(("step", True, step_name, None, None))
 
     def receive_result(self):
         try:
-            success, text = self.results.get_nowait()
+            kind, success, text, values, setup = self.results.get_nowait()
         except queue.Empty:
             pass
         else:
-            self.busy = False
-            self.button.configure(state="normal")
-            self.show_report(text)
-            self.status.set(
-                "Lecture terminee : consulter le rapport."
-                if success else "Echec de lecture : aucun diagnostic valide."
-            )
+            if kind == "check":
+                self.busy = False
+                self.button.configure(state="normal")
+                self.show_report(text)
+                self.status.set(
+                    "Lecture terminee : consulter le rapport."
+                    if success else "Echec de lecture : aucun diagnostic valide."
+                )
+                if success:
+                    port, baud, axis, su_value = setup
+                    if (
+                        axis == 2 and values["ZB?"] & 0x100
+                        and not math.isclose(values["SU?"], su_value, rel_tol=1e-9, abs_tol=1e-12)
+                    ):
+                        self.current_setup = setup
+                        self.pending_commands = list(zip(
+                            ("SU", "QD", "SM"),
+                            configuration_commands(axis, su_value),
+                        ))
+                        self.show_commands("\n".join(command for _, command in self.pending_commands))
+                        self.apply_button.configure(state="normal")
+                        self.button.configure(state="disabled")
+            else:
+                self.busy_step = False
+                if success:
+                    step_name, _ = self.pending_commands.pop(0)
+                    if step_name == "SM":
+                        self.status.set("Sequence terminee : reglages sauvegardes.")
+                        self.apply_button.configure(state="disabled")
+                        self.button.configure(state="normal")
+                    else:
+                        self.status.set(
+                            f"{step_name} envoyee; pas d'accuse de reception pour cette commande. "
+                            "Verifier puis continuer."
+                        )
+                        self.apply_button.configure(state="normal")
+                else:
+                    self.status.set(f"Echec : {text} La commande reste disponible pour reprise.")
+                    self.apply_button.configure(state="normal")
         self.after_id = self.after(100, self.receive_result)
 
 
