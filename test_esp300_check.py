@@ -63,6 +63,20 @@ class ParameterCheckTests(unittest.TestCase):
         report = make_report(read_parameters(FakeDevice(), 1), 1)
         self.assertIn("VERIFICATION INCOMPLETE", report)
 
+    def test_feedback_flags_are_explained(self):
+        for value, encoder, closed_loop in (
+            ("0H", "desactive", "desactive"),
+            ("100H", "active", "desactive"),
+            ("200H", "desactive", "active"),
+            ("300H", "active", "active"),
+        ):
+            with self.subTest(value=value):
+                report = make_report(read_parameters(FakeDevice(**{"ZB?": value}), 1), 1)
+                self.assertIn(f"Bit 8 - retour codeur : {encoder}", report)
+                self.assertIn(f"Bit 9 - positionnement pas-a-pas en boucle fermee : {closed_loop}", report)
+        report = make_report(read_parameters(FakeDevice(**{"ZB?": "301H"}), 1), 1)
+        self.assertIn("Autres bits non interpretes : 0x1", report)
+
     def test_stepper_branch_never_certifies_measured_resolution(self):
         for flags, query_microsteps in (("0H", False), ("200H", True)):
             dev = FakeDevice(**{"ZB?": flags})

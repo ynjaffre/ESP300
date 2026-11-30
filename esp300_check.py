@@ -78,8 +78,15 @@ def make_report(values, resolution_mm, minimum_motion_mm=None):
     lines.extend(f"  {command} = {value}{units.get(command, '')}" for command, value in values.items())
     problems = []
     unknowns = []
-    lines += ["", "Unite declaree : mm"]
     flags = values["ZB?"]
+    lines += [
+        "", "Unite declaree : mm",
+        f"ZB? : 0x{flags:X} ({flags} decimal)",
+        f"  Bit 8 - retour codeur : {'active' if flags & 0x100 else 'desactive'}",
+        f"  Bit 9 - positionnement pas-a-pas en boucle fermee : {'active' if flags & 0x200 else 'desactive'}",
+    ]
+    if flags & ~0x300:
+        lines.append(f"  Autres bits non interpretes : 0x{flags & ~0x300:X}")
     if flags & 0x100:
         increment = values["SU?"]
         source = "SU? (increment codeur configure)"
