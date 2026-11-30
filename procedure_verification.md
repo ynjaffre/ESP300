@@ -1,8 +1,7 @@
-# Vérification et correction contrôlée de l'ESP300
+# Vérification en lecture seule de l'ESP300
 
-La vérification lit les paramètres sans déplacement ni modification. Une
-séquence de correction facultative est ensuite proposée pour l'axe 2 ; aucune
-commande de cette séquence n'est envoyée sans confirmation individuelle.
+La vérification lit les paramètres sans déplacement ni modification. L'outil
+ne propose et n'envoie aucune commande de correction.
 
 ## Téléchargements et versions
 
@@ -115,8 +114,7 @@ Installer ensuite les dépendances :
 4. Sélectionner l'axe ; les noms proviennent de `config.json`.
 5. Saisir la résolution demandée en **mm** et, si elle est connue, la valeur
    constructeur du déplacement minimal incrémental (MIM), également en mm.
-6. Cliquer sur **Verifier**, puis consulter le rapport. Le champ **SU souhaité**
-   est facultatif et reste vide tant qu'aucune valeur n'a été choisie.
+6. Cliquer sur **Verifier**, puis consulter le rapport.
 
 ## Lecture du rapport
 
@@ -157,8 +155,8 @@ l'échelle configurée correspond à la platine physique : vérifier aussi la
 calibration et l'échelle réelle. L'interprétation de l'incrément moteur suit
 celle du pilote EPICS ESP300 ; elle ne prouve pas la résolution mécanique.
 
-Pour une résolution demandée de **1 mm**, le rapport conseille **une décimale
-en mm** (pas d'affichage de 0,1 mm). C'est une convention de lisibilité, pas
+Pour l'objectif par défaut de **0,1 mm**, l'interface affiche la position avec
+**deux décimales** (par exemple `0.00 mm`). C'est un format de lisibilité, pas
 une tolérance d'essai ni une modification des paramètres du contrôleur.
 L'interface principale arrondit la position affichée à deux décimales ; le
 paquet UDP continue d'envoyer les valeurs lues en float32. L'arrondi ne change
@@ -171,31 +169,6 @@ la précision, la répétabilité, le jeu et l'erreur de poursuite sous charge
 nécessitent les spécifications de la platine et du capteur ainsi que des
 mesures indépendantes. L'outil n'identifie pas le modèle de resolver et ne
 règle pas son électronique.
-
-## Séquence facultative pour l'axe 2
-
-Le champ **SU souhaité** est vide par défaut. Le diagnostic ne détermine pas
-la valeur correcte pour l'axe 2 : la vérifier à partir de la documentation du
-capteur et de la platine avant de saisir une valeur. Une valeur saisie ne
-constitue pas une recommandation validée par le diagnostic. Si elle diffère de
-`SU?` et si le bit 8 de `ZB?` active le retour codeur, la séquence facultative
-est affichée ; aucun envoi n'a lieu sans confirmation individuelle.
-
-Avant de l'appliquer, vérifier la documentation de la platine et prévoir une
-mesure physique indépendante. `SU` change l'échelle codeur interprétée par le
-contrôleur ; valider un petit déplacement mesuré avant tout grand déplacement.
-Fermer l'interface de pilotage et s'assurer que l'axe est arrêté.
-
-Le panneau de commande présente une suite fixe et non éditable :
-
-1. `2SU` suivi de la valeur saisie, puis lecture de `SU?` pour vérifier la
-   valeur écrite.
-2. `2QD` pour mettre à jour le pilote programmable.
-3. `SM` pour sauvegarder les réglages de façon persistante.
-
-Cliquer sur **Exécuter la prochaine commande** puis confirmer chaque étape.
-Après une erreur, la suite n'est pas envoyée automatiquement. `SM` est une
-écriture persistante ; ne la confirmer qu'après avoir vérifié les réglages.
 
 ## Référence technique
 

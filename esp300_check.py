@@ -31,46 +31,6 @@ def parse_hex_response(text):
     return value
 
 
-def configuration_commands(axis, su_value):
-    if axis not in (1, 2, 3):
-        raise ValueError("Axe invalide.")
-    value = positive_number(str(su_value))
-    return [f"{axis}SU{value:.12g}", f"{axis}QD", "SM"]
-
-
-def apply_configuration_step(dev, axis, step, su_value):
-    if step not in ("SU", "QD", "SM"):
-        raise ValueError("Commande de configuration non autorisee.")
-    dev.require_mm(axis)
-    moving = dev.query(f"{axis}MD?")
-    if moving not in ("0", "1"):
-        raise ValueError(f"{axis}MD? : reponse invalide {moving!r}.")
-    if moving == "0":
-        raise ValueError("Arreter l'axe avant de modifier sa configuration.")
-
-    if step == "SU":
-        flags = parse_hex_response(dev.query(f"{axis}ZB?"))
-        if not flags & 0x100:
-            raise ValueError("SU s'applique seulement si le retour codeur est actif (bit 8 de ZB?).")
-        value = positive_number(str(su_value))
-        dev.write(f"{axis}SU{value:.12g}")
-        actual = float(dev.query(f"{axis}SU?"))
-        if not math.isclose(actual, value, rel_tol=1e-9, abs_tol=1e-12):
-            raise ValueError(f"SU? renvoie {actual:g}, valeur demandee {value:g}.")
-    elif step == "QD":
-        current_su = float(dev.query(f"{axis}SU?"))
-        expected_su = positive_number(str(su_value))
-        if not math.isclose(
-            current_su, expected_su, rel_tol=1e-9, abs_tol=1e-12
-        ):
-            raise ValueError(
-                f"SU?={current_su:g}; QD annule car la valeur cible n'est pas configuree."
-            )
-        dev.write(f"{axis}QD")
-    else:
-        dev.write("SM")
-
-
 def read_parameters(dev, axis):
     """Query only documented read commands; stop at any untrustworthy response."""
     values = {}
@@ -111,7 +71,7 @@ def read_parameters(dev, axis):
     return values
 
 
-def make_report(values, resolution_mm, minimum_motion_mm=None, suggested_su=None):
+def make_report(values, resolution_mm, minimum_motion_mm=None):
     if values["SN?"] != 2:
         raise ValueError("SN? : l'axe doit etre configure en mm.")
     lines = [
@@ -214,25 +174,6 @@ def make_report(values, resolution_mm, minimum_motion_mm=None, suggested_su=None
         if minimum_motion_mm > resolution_mm:
             problems.append("Le MIM constructeur depasse la resolution demandee.")
 
-    if suggested_su is not None and flags & 0x100:
-        current_su = values["SU?"]
-        if not math.isclose(current_su, suggested_su, rel_tol=1e-9, abs_tol=1e-12):
-            lines += [
-                "",
-                f"VALEUR SAISIE A VERIFIER : SU?={current_su:g} mm ; "
-                f"SU souhaite={suggested_su:g} mm.",
-                "La valeur saisie n'est pas validee par ce diagnostic.",
-                "SU change l'echelle codeur interpretee par le controleur : valider d'abord "
-                "un petit deplacement mesure.",
-                "Suite possible : " + " ; ".join(configuration_commands(2, suggested_su)),
-            ]
-    elif flags & 0x100:
-        lines += [
-            "",
-            "La valeur SU adaptee a cet axe n'est pas determinee par ce diagnostic.",
-            "Verifier l'echelle du capteur et la configuration de la platine avant modification.",
-        ]
-
     if problems:
         verdict = "INCOHERENCES DETECTEES"
     elif unknowns:
@@ -248,12 +189,10 @@ def make_report(values, resolution_mm, minimum_motion_mm=None, suggested_su=None
 class CheckApp(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title("ESP300 - verification et reglages confirmes")
+        self.title("ESP300 - verification des parametres (lecture seule)")
         self.geometry("920x680")
         self.results = queue.Queue()
         self.busy = False
-        self.busy_step = False
-        self.pending_commands = []
 
         form = ttk.Frame(self, padding=8)
         form.pack(fill="x")
@@ -267,41 +206,26 @@ class CheckApp(tk.Tk):
         self.axis = tk.StringVar(value=self.axis_labels[0])
         self.resolution = tk.StringVar(value="0.1")
         self.minimum_motion = tk.StringVar()
-        self.suggested_su = tk.StringVar()
         fields = [
             ("Port", self.port),
             ("Baud", self.baud),
             ("Resolution souhaitee (mm)", self.resolution),
             ("MIM constructeur (mm, facultatif)", self.minimum_motion),
-            ("SU souhaite (mm, axe 2, facultatif)", self.suggested_su),
         ]
         for row, (label, variable) in enumerate(fields):
             ttk.Label(form, text=label).grid(row=row, column=0, sticky="w")
             ttk.Entry(form, textvariable=variable).grid(row=row, column=1, sticky="ew")
-        ttk.Label(form, text="Axe").grid(row=5, column=0, sticky="w")
+        ttk.Label(form, text="Axe").grid(row=4, column=0, sticky="w")
         ttk.Combobox(
             form, textvariable=self.axis, values=self.axis_labels, state="readonly"
-        ).grid(row=5, column=1, sticky="ew")
+        ).grid(row=4, column=1, sticky="ew")
         self.button = ttk.Button(form, text="Verifier", command=self.start_check)
-        self.button.grid(row=6, column=0, columnspan=2, pady=8)
+        self.button.grid(row=5, column=0, columnspan=2, pady=8)
         ttk.Label(
             self, text="Fermer/deconnecter l'interface de pilotage avant cette verification."
         ).pack(anchor="w", padx=8)
         self.status = tk.StringVar(value="Pret. Aucun mouvement ne sera demande.")
         ttk.Label(self, textvariable=self.status).pack(anchor="w", padx=8, pady=4)
-        command_frame = ttk.LabelFrame(self, text="Commandes de correction (une a la fois)")
-        command_frame.pack(fill="x", padx=8, pady=4)
-        self.commands = tk.Text(command_frame, height=3, state="disabled")
-        self.commands.pack(fill="x", padx=4, pady=4)
-        ttk.Label(
-            command_frame,
-            text="Ordre documente : SU, QD puis SM. Chaque commande demande confirmation.",
-        ).pack(anchor="w", padx=4)
-        self.apply_button = ttk.Button(
-            command_frame, text="Executer la prochaine commande", command=self.apply_next
-        )
-        self.apply_button.pack(anchor="e", padx=4, pady=4)
-        self.apply_button.configure(state="disabled")
         output = ttk.Frame(self)
         output.pack(fill="both", expand=True, padx=8, pady=8)
         self.report = tk.Text(output, wrap="word", state="disabled")
@@ -329,33 +253,26 @@ class CheckApp(tk.Tk):
                 positive_number(self.minimum_motion.get())
                 if self.minimum_motion.get().strip() else None
             )
-            suggested_su = (
-                positive_number(self.suggested_su.get())
-                if self.suggested_su.get().strip() else None
-            )
             baud = int(self.baud.get())
             if baud <= 0 or not self.port.get().strip():
                 raise ValueError("Verifier le port et le baudrate.")
         except ValueError as exc:
             messagebox.showerror("Parametres invalides", str(exc))
             return
-        if self.busy or self.busy_step or self.pending_commands:
+        if self.busy:
             return
         axis = self.axis_labels.index(self.axis.get()) + 1
-        self.pending_commands = []
-        self.apply_button.configure(state="disabled")
-        self.show_commands("")
         self.busy = True
         self.button.configure(state="disabled")
         self.show_report("")
         self.status.set("Lecture des parametres en cours...")
         threading.Thread(
             target=self.check,
-            args=(self.port.get().strip(), baud, axis, resolution, minimum_motion, suggested_su),
+            args=(self.port.get().strip(), baud, axis, resolution, minimum_motion),
             daemon=True,
         ).start()
 
-    def check(self, port, baud, axis, resolution, minimum_motion, suggested_su):
+    def check(self, port, baud, axis, resolution, minimum_motion):
         try:
             dev = ESP300(port, baud)
             try:
@@ -363,104 +280,25 @@ class CheckApp(tk.Tk):
             finally:
                 dev.close()
             report = f"Axe {axis} - {port}, {baud} bauds\n\n"
-            report += make_report(
-                values, resolution, minimum_motion,
-                suggested_su if axis == 2 else None,
-            )
+            report += make_report(values, resolution, minimum_motion)
         except (serial.SerialException, OSError, ValueError) as exc:
-            self.results.put(("check", False, str(exc), None, None))
+            self.results.put((False, str(exc)))
         else:
-            setup = (port, baud, axis, suggested_su)
-            self.results.put(("check", True, report, values, setup))
-
-    def show_commands(self, text):
-        self.commands.configure(state="normal")
-        self.commands.delete("1.0", "end")
-        self.commands.insert("1.0", text)
-        self.commands.configure(state="disabled")
-
-    def apply_next(self):
-        if self.busy or self.busy_step or not self.pending_commands:
-            return
-        step_name, command = self.pending_commands[0]
-        descriptions = {
-            "SU": "Modifier l'echelle codeur SU.",
-            "QD": "Mettre a jour le pilote programmable (QD).",
-            "SM": "Sauvegarder les reglages de facon persistante (SM).",
-        }
-        if not messagebox.askyesno(
-            "Confirmer la commande",
-            f"{descriptions[step_name]}\n\nCommande : {command}\n\nContinuer ?",
-        ):
-            return
-        port, baud, axis, su_value = self.current_setup
-        self.busy_step = True
-        self.button.configure(state="disabled")
-        self.apply_button.configure(state="disabled")
-        self.status.set(f"Execution de {command}...")
-        threading.Thread(
-            target=self.apply_step,
-            args=(port, baud, axis, step_name, su_value),
-            daemon=True,
-        ).start()
-
-    def apply_step(self, port, baud, axis, step_name, su_value):
-        try:
-            dev = ESP300(port, baud)
-            try:
-                apply_configuration_step(dev, axis, step_name, su_value)
-            finally:
-                dev.close()
-        except (serial.SerialException, OSError, ValueError) as exc:
-            self.results.put(("step", False, str(exc), None, None))
-        else:
-            self.results.put(("step", True, step_name, None, None))
+            self.results.put((True, report))
 
     def receive_result(self):
         try:
-            kind, success, text, values, setup = self.results.get_nowait()
+            success, text = self.results.get_nowait()
         except queue.Empty:
             pass
         else:
-            if kind == "check":
-                self.busy = False
-                self.button.configure(state="normal")
-                self.show_report(text)
-                self.status.set(
-                    "Lecture terminee : consulter le rapport."
-                    if success else "Echec de lecture : aucun diagnostic valide."
-                )
-                if success:
-                    port, baud, axis, su_value = setup
-                    if (
-                        axis == 2 and su_value is not None and values["ZB?"] & 0x100
-                        and not math.isclose(values["SU?"], su_value, rel_tol=1e-9, abs_tol=1e-12)
-                    ):
-                        self.current_setup = setup
-                        self.pending_commands = list(zip(
-                            ("SU", "QD", "SM"),
-                            configuration_commands(axis, su_value),
-                        ))
-                        self.show_commands("\n".join(command for _, command in self.pending_commands))
-                        self.apply_button.configure(state="normal")
-                        self.button.configure(state="disabled")
-            else:
-                self.busy_step = False
-                if success:
-                    step_name, _ = self.pending_commands.pop(0)
-                    if step_name == "SM":
-                        self.status.set("Sequence terminee : reglages sauvegardes.")
-                        self.apply_button.configure(state="disabled")
-                        self.button.configure(state="normal")
-                    else:
-                        self.status.set(
-                            f"{step_name} envoyee; pas d'accuse de reception pour cette commande. "
-                            "Verifier puis continuer."
-                        )
-                        self.apply_button.configure(state="normal")
-                else:
-                    self.status.set(f"Echec : {text} La commande reste disponible pour reprise.")
-                    self.apply_button.configure(state="normal")
+            self.busy = False
+            self.button.configure(state="normal")
+            self.show_report(text)
+            self.status.set(
+                "Lecture terminee : consulter le rapport."
+                if success else "Echec de lecture : aucun diagnostic valide."
+            )
         self.after_id = self.after(100, self.receive_result)
 
 
