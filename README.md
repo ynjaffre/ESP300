@@ -4,6 +4,9 @@ Small Python tool to drive a Newport ESP300 controller over RS-232 (pyserial) wi
 
 ## Installation
 
+For Windows, see the [verification procedure](procedure_verification.md) for
+Python 3.12/3.13, virtual environment setup and optional proxy configuration.
+
 ```
 pip install -r requirements.txt
 ```

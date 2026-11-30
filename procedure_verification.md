@@ -23,25 +23,54 @@ Elle s'installe avec la commande ci-dessous : inutile de télécharger un
 installateur séparé. Le fichier `requirements.txt` demande pySerial **3.5 ou
 plus récent**, sans imposer une version exacte. PyMeasure n'est pas nécessaire.
 
-## Préparation et lancement
+## Environnement Python et proxy
+
+Dans **PowerShell**, se placer dans le dossier du projet, puis créer
+l'environnement local `.venv` :
+
+```powershell
+py -3.12 -m venv .venv
+```
+
+Pour Python 3.13, remplacer `-3.12` par `-3.13`. Le dossier `.venv` est propre
+à chaque ordinateur : il n'est pas partagé dans Git et doit être créé sur le PC
+où l'outil sera utilisé. Les commandes suivantes utilisent directement son
+interpréteur, sans activation préalable.
+
+Si un proxy est nécessaire pour télécharger les dépendances, renseigner son
+adresse et son port dans **ce même PowerShell**, avant l'installation :
+
+```powershell
+$env:HTTP_PROXY = "http://adresse-du-proxy:port"
+$env:HTTPS_PROXY = "http://adresse-du-proxy:port"
+```
+
+Remplacer l'adresse et le port par ceux fournis par le service informatique.
+Ces variables ne valent que pour le terminal courant. Si le proxy demande une
+authentification ou un certificat d'entreprise, demander la méthode autorisée
+au service informatique ; ne pas enregistrer d'identifiants dans le dépôt ni
+désactiver la vérification TLS.
+
+Installer ensuite les dépendances :
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+## Lancement de la vérification
 
 1. Déconnecter ou fermer l'interface de pilotage avant la vérification.
-2. Dans un terminal ouvert dans le dossier du projet, installer les dépendances
-   avec `py -3.13 -m pip install -r requirements.txt` (ou `py -3.12 -m pip
-   install -r requirements.txt` pour Python 3.12).
-3. Lancer l'outil :
+2. Dans PowerShell, depuis le dossier du projet, lancer :
 
-   ```sh
-   py -3.13 esp300_check.py
+   ```powershell
+   .\.venv\Scripts\python.exe esp300_check.py
    ```
 
-   Avec Python 3.12, utiliser `py -3.12 esp300_check.py`.
-
-4. Vérifier le port série et le débit : par défaut, **COM14 / 19200 bauds**.
-5. Sélectionner l'axe ; les noms proviennent de `config.json`.
-6. Saisir la résolution demandée en **mm** et, si elle est connue, la valeur
+3. Vérifier le port série et le débit : par défaut, **COM14 / 19200 bauds**.
+4. Sélectionner l'axe ; les noms proviennent de `config.json`.
+5. Saisir la résolution demandée en **mm** et, si elle est connue, la valeur
    constructeur du déplacement minimal incrémental (MIM), également en mm.
-7. Cliquer sur **Verifier**, puis consulter le rapport.
+6. Cliquer sur **Verifier**, puis consulter le rapport.
 
 ## Lecture du rapport
 
