@@ -39,16 +39,16 @@ class AxisFrame(ttk.LabelFrame):
         ttk.Label(self, text="Name").grid(row=0, column=0, sticky="w")
         ttk.Entry(self, textvariable=self.name, width=12).grid(row=0, column=1)
         ttk.Checkbutton(self, text="Enabled", variable=self.enabled).grid(row=0, column=2)
-        ttk.Label(self, text="Position").grid(row=0, column=3)
+        ttk.Label(self, text="Position (mm)").grid(row=0, column=3)
         ttk.Label(self, textvariable=self.pos, width=12, relief="sunken").grid(row=0, column=4)
 
-        ttk.Label(self, text="Value").grid(row=1, column=0, sticky="w")
+        ttk.Label(self, text="Value (mm)").grid(row=1, column=0, sticky="w")
         ttk.Entry(self, textvariable=self.target, width=12).grid(row=1, column=1)
         ttk.Button(self, text="Move abs", command=lambda: self.cmd("move_abs", self.target)).grid(row=1, column=2)
         ttk.Button(self, text="Move rel", command=lambda: self.cmd("move_rel", self.target)).grid(row=1, column=3)
         ttk.Button(self, text="Home", command=lambda: self.cmd("home")).grid(row=1, column=4)
 
-        ttk.Label(self, text="Velocity").grid(row=2, column=0, sticky="w")
+        ttk.Label(self, text="Velocity (mm/s)").grid(row=2, column=0, sticky="w")
         ttk.Entry(self, textvariable=self.vel, width=12).grid(row=2, column=1)
         ttk.Button(self, text="Set vel", command=lambda: self.cmd("set_velocity", self.vel)).grid(row=2, column=2)
         ttk.Button(self, text="Motor ON", command=lambda: self.cmd("motor_on")).grid(row=2, column=3)
@@ -63,6 +63,8 @@ class AxisFrame(ttk.LabelFrame):
             messagebox.showwarning("ESP300", "Not connected")
             return
         try:
+            if method in ("move_abs", "move_rel", "set_velocity", "home", "motor_on"):
+                self.app.dev.require_mm(self.axis)
             args = [self.axis]
             if var is not None:
                 args.append(float(var.get()))
@@ -163,18 +165,21 @@ class App(tk.Tk):
     # --- periodic read + feedback ---------------------------------------
     def poll(self):
         values = []
+        read_failed = False
         for ax in self.axes:
             if not (self.dev and ax.enabled.get()):
                 continue
             try:
+                self.dev.require_mm(ax.axis)
                 actual_pos = self.dev.position(ax.axis)
                 target_pos = self.dev.target_position(ax.axis)
                 ax.pos.set(f"{actual_pos:.4f}")
                 values += [actual_pos, target_pos]
             except Exception:
                 ax.pos.set("error")
+                read_failed = True
 
-        if self.server and values:
+        if self.server and values and not read_failed:
             self.server.sendto(struct.pack("<" + "f" * len(values), *values), self.udp_addr)
 
         try:

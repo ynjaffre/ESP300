@@ -43,6 +43,15 @@ class ESP300:
     def error(self):
         return self.query("TB?")
 
+    def require_mm(self, axis):
+        response = self.query(f"{axis}SN?")
+        try:
+            is_mm = int(response) == 2
+        except ValueError:
+            is_mm = False
+        if not is_mm:
+            raise ValueError(f"Axis {axis}: SN?={response!r}; millimeters required.")
+
     def motor_on(self, axis):
         self.write(f"{axis}MO")
 

@@ -43,6 +43,9 @@ class ParameterCheckTests(unittest.TestCase):
         self.assertIn("COHERENCE NUMERIQUE DES PARAMETRES EXAMINES", report)
         self.assertIn("1 decimale(s)", report)
         self.assertIn("ni la precision", report)
+        self.assertIn("VA? = 1.0 mm/s", report)
+        self.assertIn("AC? = 2.0 mm/s2", report)
+        self.assertIn("AG? = 2.0 mm/s2", report)
 
     def test_exact_resolution_threshold_and_coarser_increment(self):
         for increment, expected in (("1", False), ("1.0001", True)):
@@ -50,24 +53,14 @@ class ParameterCheckTests(unittest.TestCase):
             report = make_report(values, 1, 0.01)
             self.assertEqual("INCOHERENCES DETECTEES" in report, expected)
 
-    def test_unit_conversion(self):
-        for unit, increment, coherent in (
-            ("3", "100", True), ("3", "1001", False),
-            ("4", "0.01", True), ("4", "0.1", False),
-        ):
-            with self.subTest(unit=unit, increment=increment):
-                values = read_parameters(FakeDevice(**{
-                    "SN?": unit, "SU?": increment, "SL?": "-1000000", "SR?": "1000000",
-                }), 1)
-                report = make_report(values, 1, 0.01)
-                self.assertEqual("INCOHERENCES DETECTEES" not in report, coherent)
+    def test_non_mm_units_are_rejected_before_other_queries(self):
+        for unit in ("0", "1", "3", "4", "5", "6", "7", "99", "", "invalid"):
+            dev = FakeDevice(**{"SN?": unit})
+            with self.subTest(unit=unit), self.assertRaises(ValueError):
+                read_parameters(dev, 1)
+            self.assertEqual(dev.commands, ["1SN?"])
 
-    def test_unknown_units_and_missing_mechanical_spec_are_not_passes(self):
-        for unit in ("0", "1", "7", "99"):
-            values = read_parameters(FakeDevice(**{"SN?": unit}), 1)
-            report = make_report(values, 1)
-            self.assertIn("VERIFICATION INCOMPLETE", report)
-            self.assertIn("comparaison en mm impossible", report)
+    def test_missing_mechanical_spec_is_not_a_pass(self):
         report = make_report(read_parameters(FakeDevice(), 1), 1)
         self.assertIn("VERIFICATION INCOMPLETE", report)
 

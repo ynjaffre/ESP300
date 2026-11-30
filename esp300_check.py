@@ -11,16 +11,6 @@ import serial
 from esp300 import BAUDRATE, ESP300, PORT
 from esp300_gui import load_config
 
-# SN is a unit label, not a calibration: the stage scale must be verified.
-LINEAR_UNITS = {
-    2: ("mm", 1.0),
-    3: ("um", 0.001),
-    4: ("inch", 25.4),
-    5: ("milli-inch", 0.0254),
-    6: ("micro-inch", 0.0000254),
-}
-
-
 def positive_number(text):
     value = float(text.replace(",", "."))
     if not math.isfinite(value) or value <= 0:
@@ -53,7 +43,8 @@ def read_parameters(dev, axis):
         values[command] = value
         return value
 
-    read("SN?", int)
+    if read("SN?", int) != 2:
+        raise ValueError(f"{axis}SN? : l'axe doit etre configure en mm.")
     flags = read("ZB?", lambda text: int(text.strip().upper().removesuffix("H"), 16))
     if flags < 0:
         raise ValueError("ZB? : configuration negative invalide.")
@@ -72,66 +63,54 @@ def read_parameters(dev, axis):
 
 
 def make_report(values, resolution_mm, minimum_motion_mm=None):
+    if values["SN?"] != 2:
+        raise ValueError("SN? : l'axe doit etre configure en mm.")
     lines = [
         "Diagnostic en lecture seule : aucun mouvement, aucun reglage modifie.",
         f"Resolution demandee : {resolution_mm:g} mm",
         f"Affichage conseille en mm : {display_decimals(resolution_mm)} decimale(s)",
         "(pas d'affichage <= resolution demandee / 10 ; pas une tolerance d'essai)",
         "",
-        "Parametres lus (valeurs dans les unites configurees de l'axe) :",
+        "Parametres lus (positions en mm, vitesse en mm/s, acceleration en mm/s2) :",
     ]
-    lines.extend(f"  {command} = {value}" for command, value in values.items())
+    units = {"VA?": " mm/s", "AC?": " mm/s2", "AG?": " mm/s2",
+             "SL?": " mm", "SR?": " mm", "SU?": " mm", "FR?": " mm"}
+    lines.extend(f"  {command} = {value}{units.get(command, '')}" for command, value in values.items())
     problems = []
     unknowns = []
-    unit = LINEAR_UNITS.get(values["SN?"])
-    if unit is None:
-        unknowns.append(
-            "SN? n'indique pas une unite lineaire prise en charge : comparaison "
-            "en mm impossible sans conversion/calibration (comptes, pas ou angle)."
-        )
+    lines += ["", "Unite declaree : mm"]
+    flags = values["ZB?"]
+    if flags & 0x100:
+        increment = values["SU?"]
+        source = "SU? (increment codeur configure)"
     else:
-        label, mm_per_unit = unit
-        lines += ["", f"Unite declaree : {label}"]
-        lines.append(
-            "Affichage conseille dans cette unite : "
-            f"{display_decimals(resolution_mm / mm_per_unit)} decimale(s)"
-        )
-        flags = values["ZB?"]
-        if flags & 0x100:
-            increment = values["SU?"]
-            source = "SU? (increment codeur configure)"
-        else:
-            increment = values["FR?"]
-            source = "FR? (pas moteur configure)"
-            if flags & 0x200:
-                microsteps = values["QS?"]
-                if microsteps <= 0:
-                    problems.append("QS? doit etre strictement positif.")
-                    increment = None
-                else:
-                    increment /= microsteps
-                    source = "FR? / QS? (increment de commande, pas une mesure)"
-            unknowns.append(
-                "Retour codeur desactive (bit 8 de ZB?) : une position commandee "
-                "ne prouve pas la position mecanique reelle."
-            )
-        if increment is not None:
-            increment_mm = increment * mm_per_unit
-            lines.append(f"{source} : {increment_mm:g} mm")
-            if increment_mm <= 0:
-                problems.append("L'increment configure doit etre strictement positif.")
-            elif increment_mm > resolution_mm:
-                problems.append("L'increment configure depasse la resolution demandee.")
+        increment = values["FR?"]
+        source = "FR? (pas moteur configure)"
+        if flags & 0x200:
+            microsteps = values["QS?"]
+            if microsteps <= 0:
+                problems.append("QS? doit etre strictement positif.")
+                increment = None
             else:
-                lines.append(
-                    f"Rapport resolution demandee / increment : "
-                    f"{resolution_mm / increment_mm:g}"
-                )
-                lines.append("Increment configure suffisamment fin sur le plan numerique.")
-        if values["SL?"] >= values["SR?"]:
-            problems.append("Les limites logicielles ne sont pas ordonnees (SL? >= SR?).")
-        if values["SR?"] - values["SL?"] < resolution_mm / mm_per_unit:
-            problems.append("La plage entre limites logicielles est inferieure a la resolution.")
+                increment /= microsteps
+                source = "FR? / QS? (increment de commande, pas une mesure)"
+        unknowns.append(
+            "Retour codeur desactive (bit 8 de ZB?) : une position commandee "
+            "ne prouve pas la position mecanique reelle."
+        )
+    if increment is not None:
+        lines.append(f"{source} : {increment:g} mm")
+        if increment <= 0:
+            problems.append("L'increment configure doit etre strictement positif.")
+        elif increment > resolution_mm:
+            problems.append("L'increment configure depasse la resolution demandee.")
+        else:
+            lines.append(f"Rapport resolution demandee / increment : {resolution_mm / increment:g}")
+            lines.append("Increment configure suffisamment fin sur le plan numerique.")
+    if values["SL?"] >= values["SR?"]:
+        problems.append("Les limites logicielles ne sont pas ordonnees (SL? >= SR?).")
+    if values["SR?"] - values["SL?"] < resolution_mm:
+        problems.append("La plage entre limites logicielles est inferieure a la resolution.")
 
     for command in ("VA?", "AC?", "AG?"):
         if values[command] < 0:

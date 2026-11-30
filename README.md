@@ -19,6 +19,13 @@ python esp300_gui.py
 
 Defaults: **COM14**, **19200 baud**, 8N1, RTS/CTS handshake (editable in the GUI or in `esp300.py`).
 
+The GUI uses **mm** for positions and **mm/s** for velocity. It checks that
+each axis declares millimeters (`SN? = 2`) before moving, enabling, homing or
+reading positions; it does not change the controller configuration. Stop and
+motor-off commands remain available. A failed axis read prevents the whole UDP
+packet from being sent for that cycle. `SN?` is only a unit label, not proof of
+the physical scale: independently verify the stage calibration before moving.
+
 ## Separate read-only parameter check
 
 See the [verification procedure](procedure_verification.md) (in French).
@@ -40,7 +47,7 @@ struct.pack('<ff', actual_pos, target_pos)
 ```
 
 So with 3 axes enabled: `X_actual, X_target, Y_actual, Y_target, Z_actual, Z_target` (6 x float32, little-endian, 24 bytes).
-`actual_pos` comes from `nTP`, `target_pos` from `nDP?`.
+`actual_pos` comes from `nTP`, `target_pos` from `nDP?`; both are in mm.
 
 Test listener (don't run it at the same time as OXYGEN on the same port):
 

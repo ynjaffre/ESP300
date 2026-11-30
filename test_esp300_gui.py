@@ -2,9 +2,62 @@ import socket
 import struct
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
-from esp300_gui import App
+from esp300 import ESP300
+from esp300_gui import App, AxisFrame
+
+
+class UnitSafetyTests(unittest.TestCase):
+    def test_require_mm_checks_reply(self):
+        dev = ESP300.__new__(ESP300)
+        dev.query = Mock()
+        for response, accepted in (("2", True), ("3", False), ("", False), ("bad", False)):
+            with self.subTest(response=response):
+                dev.query.return_value = response
+                if accepted:
+                    dev.require_mm(1)
+                else:
+                    with self.assertRaises(ValueError):
+                        dev.require_mm(1)
+                dev.query.assert_called_with("1SN?")
+
+    def test_motion_is_blocked_but_stop_and_motor_off_remain_available(self):
+        dev = Mock()
+        dev.require_mm.side_effect = ValueError("mm required")
+        frame = SimpleNamespace(app=SimpleNamespace(dev=dev), axis=1)
+        value = Mock(get=Mock(return_value="1"))
+        with patch("esp300_gui.messagebox.showerror"):
+            for method in ("move_abs", "move_rel", "set_velocity"):
+                AxisFrame.cmd(frame, method, value)
+                getattr(dev, method).assert_not_called()
+            for method in ("motor_on", "home"):
+                AxisFrame.cmd(frame, method)
+                getattr(dev, method).assert_not_called()
+        AxisFrame.cmd(frame, "stop")
+        AxisFrame.cmd(frame, "motor_off")
+        dev.stop.assert_called_once_with(1)
+        dev.motor_off.assert_called_once_with(1)
+
+    def test_poll_sends_no_partial_packet_if_axis_unit_is_invalid(self):
+        axes = [
+            SimpleNamespace(axis=i, enabled=Mock(get=Mock(return_value=True)), pos=Mock())
+            for i in (1, 2)
+        ]
+        dev = Mock()
+        def require_mm(axis):
+            if axis == 2:
+                raise ValueError("mm required")
+        dev.require_mm.side_effect = require_mm
+        dev.position.return_value = 1
+        dev.target_position.return_value = 2
+        app = SimpleNamespace(
+            server=Mock(), udp_addr=("127.0.0.1", 5000), axes=axes, dev=dev,
+            period=Mock(get=Mock(return_value="100")), after=Mock(), poll=Mock(),
+        )
+        App.poll(app)
+        app.server.sendto.assert_not_called()
+        axes[1].pos.set.assert_called_once_with("error")
 
 
 class UdpFeedbackTests(unittest.TestCase):

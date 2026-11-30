@@ -123,7 +123,9 @@ L'outil lit l'unité déclarée (`SN?`) et la configuration du retour (`ZB?`).
 Si le retour codeur est actif, il lit l'incrément codeur configuré (`SU?`).
 Sinon, il lit le pas moteur (`FR?`) et, si applicable, le facteur de micropas
 (`QS?`). Il lit aussi la vitesse (`VA?`), l'accélération et la décélération
-(`AC?` et `AG?`), ainsi que les limites logicielles (`SL?` et `SR?`).
+(`AC?` et `AG?`), ainsi que les limites logicielles (`SL?` et `SR?`). Les
+positions et limites sont en mm, la vitesse en mm/s et l'accélération ainsi
+que la décélération en mm/s².
 
 Le rapport signale notamment un incrément configuré ou un MIM supérieur à la
 résolution demandée, des incréments invalides, des paramètres de mouvement
@@ -132,12 +134,12 @@ invalide interrompt la lecture : elle ne donne pas un résultat favorable.
 Sans MIM renseigné, avec un retour codeur désactivé ou avec une vitesse,
 accélération ou décélération nulle, la vérification reste incomplète.
 
-Les unités linéaires prises en charge (mm, micromètres, pouces et sous-unités)
-sont converties en mm. Les comptes, pas moteur, unités angulaires ou inconnues
-ne peuvent pas être comparés en mm sans conversion ou calibration. **SN est
-une étiquette**, pas une preuve que l'échelle configurée correspond à la
-platine physique. L'interprétation de l'incrément moteur suit celle du pilote
-EPICS ESP300 ; elle ne prouve pas la résolution mécanique.
+Seuls les axes déclarés en mm (`SN? = 2`) sont acceptés : si l'unité est
+différente ou illisible, la lecture est interrompue sans conversion ni
+modification du contrôleur. **SN est une étiquette**, pas une preuve que
+l'échelle configurée correspond à la platine physique : vérifier aussi la
+calibration et l'échelle réelle. L'interprétation de l'incrément moteur suit
+celle du pilote EPICS ESP300 ; elle ne prouve pas la résolution mécanique.
 
 Pour une résolution demandée de **1 mm**, le rapport conseille **une décimale
 en mm** (pas d'affichage de 0,1 mm). C'est une convention de lisibilité, pas
