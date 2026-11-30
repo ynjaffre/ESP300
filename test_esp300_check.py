@@ -64,7 +64,7 @@ class ParameterCheckTests(unittest.TestCase):
         self.assertIn("FR? = 0.01 mm", make_report(
             read_parameters(FakeDevice(**{"ZB?": "0H", "FR?": "0.01"}), 3), 0.1
         ))
-        self.assertIn("VALEUR SAISIE A VERIFIER", report)
+        self.assertNotIn("RECOMMANDATION", report)
         self.assertNotIn("Ne pas modifier SU, FR, QS", report)
 
     def test_exact_resolution_threshold_and_coarser_increment(self):

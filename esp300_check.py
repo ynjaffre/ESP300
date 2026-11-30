@@ -92,7 +92,7 @@ def make_report(values, resolution_mm, minimum_motion_mm=None):
         "", "Unite declaree : mm",
         f"Position lue par le controleur (TP) : {values['TP']:g} mm.",
         "Cette valeur instantanee n'est pas le pas configure ni une resolution mesuree.",
-        "L'interface principale affiche TP avec 4 decimales ; le format ne prouve pas la precision.",
+        "L'interface principale affiche TP avec 2 decimales ; le format ne prouve pas la precision.",
         f"ZB? : 0x{flags:X} ({flags} decimal)",
         f"  Bit 8 - retour codeur : {'active' if flags & 0x100 else 'desactive'}",
         f"  Bit 9 : {'1' if flags & 0x200 else '0'}",
