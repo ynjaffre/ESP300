@@ -39,6 +39,15 @@ class UnitSafetyTests(unittest.TestCase):
         dev.stop.assert_called_once_with(1)
         dev.motor_off.assert_called_once_with(1)
 
+    def test_motion_on_mm_axis_uses_values_unchanged(self):
+        dev = Mock()
+        frame = SimpleNamespace(app=SimpleNamespace(dev=dev), axis=2)
+        value = Mock(get=Mock(return_value="1.25"))
+        for method in ("move_abs", "move_rel", "set_velocity"):
+            AxisFrame.cmd(frame, method, value)
+            getattr(dev, method).assert_called_once_with(2, 1.25)
+        self.assertEqual(dev.require_mm.call_count, 3)
+
     def test_poll_sends_no_partial_packet_if_axis_unit_is_invalid(self):
         axes = [
             SimpleNamespace(axis=i, enabled=Mock(get=Mock(return_value=True)), pos=Mock())
