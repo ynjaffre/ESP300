@@ -101,5 +101,13 @@ class ParameterCheckTests(unittest.TestCase):
         self.assertIn("VA? est nul", report)
 
 
+   def test_zero_limits_do_not_assert_a_limit_failure_or_protection(self):
+       values = read_parameters(FakeDevice(**{"SL?": "0", "SR?": "0"}), 1)
+       report = make_report(values, 1, 0.01)
+       self.assertIn("VERIFICATION INCOMPLETE", report)
+       self.assertIn("protection par limites", report)
+       self.assertNotIn("INCOHERENCES DETECTEES", report)
+
+
 if __name__ == "__main__":
     unittest.main()

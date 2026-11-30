@@ -107,9 +107,14 @@ def make_report(values, resolution_mm, minimum_motion_mm=None):
         else:
             lines.append(f"Rapport resolution demandee / increment : {resolution_mm / increment:g}")
             lines.append("Increment configure suffisamment fin sur le plan numerique.")
-    if values["SL?"] >= values["SR?"]:
+    if values["SL?"] == 0 and values["SR?"] == 0:
+        unknowns.append(
+            "SL? et SR? sont tous deux a zero : la protection par limites "
+            "logicielles n'est pas verifiee."
+        )
+    elif values["SL?"] >= values["SR?"]:
         problems.append("Les limites logicielles ne sont pas ordonnees (SL? >= SR?).")
-    if values["SR?"] - values["SL?"] < resolution_mm:
+    elif values["SR?"] - values["SL?"] < resolution_mm:
         problems.append("La plage entre limites logicielles est inferieure a la resolution.")
 
     for command in ("VA?", "AC?", "AG?"):
