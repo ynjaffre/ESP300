@@ -83,8 +83,15 @@ def make_report(values, resolution_mm, minimum_motion_mm=None):
         "", "Unite declaree : mm",
         f"ZB? : 0x{flags:X} ({flags} decimal)",
         f"  Bit 8 - retour codeur : {'active' if flags & 0x100 else 'desactive'}",
-        f"  Bit 9 - positionnement pas-a-pas en boucle fermee : {'active' if flags & 0x200 else 'desactive'}",
+        f"  Bit 9 : {'1' if flags & 0x200 else '0'}",
     ]
+    if not flags & 0x100:
+        lines.append(
+            "  Positionnement pas-a-pas en boucle fermee : "
+            f"{'active' if flags & 0x200 else 'desactive'}"
+        )
+    elif flags & 0x200:
+        lines.append("  Bit 9 avec retour codeur actif : interpretation non confirmee.")
     if flags & ~0x300:
         lines.append(f"  Autres bits non interpretes : 0x{flags & ~0x300:X}")
     if flags & 0x100:
@@ -149,6 +156,13 @@ def make_report(values, resolution_mm, minimum_motion_mm=None):
     lines += ["", verdict]
     lines.extend(f"ATTENTION : {text}" for text in problems)
     lines.extend(f"NON VERIFIE : {text}" for text in unknowns)
+    if flags & 0x100:
+        lines += [
+            "",
+            "SU? indique l'echelle codeur configuree ; le rapport seul ne permet",
+            "pas de determiner une nouvelle valeur ni de valider la distance reelle.",
+            "Comparer avec la configuration connue et la mesure physique avant modification.",
+        ]
     return "\n".join(lines)
 
 

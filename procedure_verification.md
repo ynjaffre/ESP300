@@ -127,12 +127,22 @@ Sinon, il lit le pas moteur (`FR?`) et, si applicable, le facteur de micropas
 positions et limites sont en mm, la vitesse en mm/s et l'accélération ainsi
 que la décélération en mm/s².
 
+Le rapport indique l'état des bits 8 et 9 de `ZB?`. Selon le pilote EPICS, le
+bit 8 indique le retour codeur ; si ce retour est désactivé, le bit 9 indique
+le positionnement pas-à-pas en boucle fermée. Par exemple `300H` correspond à
+768 en décimal : les deux bits sont à 1 et le pilote utilise `SU?`. L'effet
+précis du bit 9 quand le bit 8 est aussi à 1 n'a pas été confirmé. Les autres
+bits éventuellement présents sont affichés sans interprétation.
+
 Le rapport signale notamment un incrément configuré ou un MIM supérieur à la
 résolution demandée, des incréments invalides, des paramètres de mouvement
 négatifs ou des limites logicielles incohérentes. Une réponse manquante ou
 invalide interrompt la lecture : elle ne donne pas un résultat favorable.
 Sans MIM renseigné, avec un retour codeur désactivé ou avec une vitesse,
 accélération ou décélération nulle, la vérification reste incomplète.
+Lorsque `SL?` et `SR?` valent tous les deux zéro, le rapport ne les traite pas
+comme une incohérence, mais ne confirme pas que la protection par limites
+logicielles est active.
 
 Seuls les axes déclarés en mm (`SN? = 2`) sont acceptés : si l'unité est
 différente ou illisible, la lecture est interrompue sans conversion ni

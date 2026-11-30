@@ -45,6 +45,8 @@ class ParameterCheckTests(unittest.TestCase):
         self.assertIn("VA? = 1.0 mm/s", report)
         self.assertIn("AC? = 2.0 mm/s2", report)
         self.assertIn("AG? = 2.0 mm/s2", report)
+        self.assertIn("ne permet", report)
+        self.assertNotIn("Ne pas modifier SU, FR, QS", report)
 
     def test_exact_resolution_threshold_and_coarser_increment(self):
         for increment, expected in (("1", False), ("1.0001", True)):
@@ -64,16 +66,18 @@ class ParameterCheckTests(unittest.TestCase):
         self.assertIn("VERIFICATION INCOMPLETE", report)
 
     def test_feedback_flags_are_explained(self):
-        for value, encoder, closed_loop in (
-            ("0H", "desactive", "desactive"),
-            ("100H", "active", "desactive"),
-            ("200H", "desactive", "active"),
-            ("300H", "active", "active"),
+        for value, encoder, bit9 in (
+            ("0H", "desactive", "0"),
+            ("100H", "active", "0"),
+            ("200H", "desactive", "1"),
+            ("300H", "active", "1"),
         ):
             with self.subTest(value=value):
                 report = make_report(read_parameters(FakeDevice(**{"ZB?": value}), 1), 1)
                 self.assertIn(f"Bit 8 - retour codeur : {encoder}", report)
-                self.assertIn(f"Bit 9 - positionnement pas-a-pas en boucle fermee : {closed_loop}", report)
+                self.assertIn(f"Bit 9 : {bit9}", report)
+        report = make_report(read_parameters(FakeDevice(**{"ZB?": "300H"}), 1), 1)
+        self.assertIn("interpretation non confirmee", report)
         report = make_report(read_parameters(FakeDevice(**{"ZB?": "301H"}), 1), 1)
         self.assertIn("Autres bits non interpretes : 0x1", report)
 
