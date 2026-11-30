@@ -219,13 +219,19 @@ def make_report(values, resolution_mm, minimum_motion_mm=None, suggested_su=None
         if not math.isclose(current_su, suggested_su, rel_tol=1e-9, abs_tol=1e-12):
             lines += [
                 "",
-                f"RECOMMANDATION A CONFIRMER : SU?={current_su:g} mm ; "
-                f"SU={suggested_su:g} mm est la valeur rapportee comme fonctionnelle sur l'axe 2.",
-                "Cette valeur vient de votre essai, pas du MIM ni d'un calcul du diagnostic.",
+                f"VALEUR SAISIE A VERIFIER : SU?={current_su:g} mm ; "
+                f"SU souhaite={suggested_su:g} mm.",
+                "La valeur saisie n'est pas validee par ce diagnostic.",
                 "SU change l'echelle codeur interpretee par le controleur : valider d'abord "
                 "un petit deplacement mesure.",
-                "Suite conseillee : " + " ; ".join(configuration_commands(2, suggested_su)),
+                "Suite possible : " + " ; ".join(configuration_commands(2, suggested_su)),
             ]
+    elif flags & 0x100:
+        lines += [
+            "",
+            "La valeur SU adaptee a cet axe n'est pas determinee par ce diagnostic.",
+            "Verifier l'echelle du capteur et la configuration de la platine avant modification.",
+        ]
 
     if problems:
         verdict = "INCOHERENCES DETECTEES"
@@ -261,13 +267,13 @@ class CheckApp(tk.Tk):
         self.axis = tk.StringVar(value=self.axis_labels[0])
         self.resolution = tk.StringVar(value="1")
         self.minimum_motion = tk.StringVar()
-        self.suggested_su = tk.StringVar(value="0.0001")
+        self.suggested_su = tk.StringVar()
         fields = [
             ("Port", self.port),
             ("Baud", self.baud),
             ("Resolution souhaitee (mm)", self.resolution),
             ("MIM constructeur (mm, facultatif)", self.minimum_motion),
-            ("SU propose (mm, axe 2, a confirmer)", self.suggested_su),
+            ("SU souhaite (mm, axe 2, facultatif)", self.suggested_su),
         ]
         for row, (label, variable) in enumerate(fields):
             ttk.Label(form, text=label).grid(row=row, column=0, sticky="w")
@@ -323,7 +329,10 @@ class CheckApp(tk.Tk):
                 positive_number(self.minimum_motion.get())
                 if self.minimum_motion.get().strip() else None
             )
-            suggested_su = positive_number(self.suggested_su.get())
+            suggested_su = (
+                positive_number(self.suggested_su.get())
+                if self.suggested_su.get().strip() else None
+            )
             baud = int(self.baud.get())
             if baud <= 0 or not self.port.get().strip():
                 raise ValueError("Verifier le port et le baudrate.")
@@ -424,7 +433,7 @@ class CheckApp(tk.Tk):
                 if success:
                     port, baud, axis, su_value = setup
                     if (
-                        axis == 2 and values["ZB?"] & 0x100
+                        axis == 2 and su_value is not None and values["ZB?"] & 0x100
                         and not math.isclose(values["SU?"], su_value, rel_tol=1e-9, abs_tol=1e-12)
                     ):
                         self.current_setup = setup

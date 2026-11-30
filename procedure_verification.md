@@ -115,8 +115,8 @@ Installer ensuite les dépendances :
 4. Sélectionner l'axe ; les noms proviennent de `config.json`.
 5. Saisir la résolution demandée en **mm** et, si elle est connue, la valeur
    constructeur du déplacement minimal incrémental (MIM), également en mm.
-   6. Pour l'axe 2, garder ou ajuster le champ **SU proposé** (mm). Cliquer sur
-      **Verifier**, puis consulter le rapport avant d'envoyer une commande.
+6. Cliquer sur **Verifier**, puis consulter le rapport. Le champ **SU souhaité**
+   est facultatif et reste vide tant qu'aucune valeur n'a été choisie.
 
 ## Lecture du rapport
 
@@ -172,11 +172,12 @@ règle pas son électronique.
 
 ## Séquence facultative pour l'axe 2
 
-Le champ **SU proposé** est initialisé à `0.0001 mm`, valeur rapportée comme
-fonctionnelle par l'utilisateur sur cet axe. Ce n'est pas une valeur déduite
-des mesures ni une spécification constructeur. Le rapport la recommande
-seulement si elle diffère de `SU?` et si le bit 8 de `ZB?` active le retour
-codeur.
+Le champ **SU souhaité** est vide par défaut. Le diagnostic ne détermine pas
+la valeur correcte pour l'axe 2 : la vérifier à partir de la documentation du
+capteur et de la platine avant de saisir une valeur. Une valeur saisie ne
+constitue pas une recommandation validée par le diagnostic. Si elle diffère de
+`SU?` et si le bit 8 de `ZB?` active le retour codeur, la séquence facultative
+est affichée ; aucun envoi n'a lieu sans confirmation individuelle.
 
 Avant de l'appliquer, vérifier la documentation de la platine et prévoir une
 mesure physique indépendante. `SU` change l'échelle codeur interprétée par le
@@ -185,7 +186,7 @@ Fermer l'interface de pilotage et s'assurer que l'axe est arrêté.
 
 Le panneau de commande présente une suite fixe et non éditable :
 
-1. `2SU0.0001` (ou la valeur saisie), puis lecture de `SU?` pour vérifier la
+1. `2SU` suivi de la valeur saisie, puis lecture de `SU?` pour vérifier la
    valeur écrite.
 2. `2QD` pour mettre à jour le pilote programmable.
 3. `SM` pour sauvegarder les réglages de façon persistante.
