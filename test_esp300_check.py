@@ -42,7 +42,6 @@ class ParameterCheckTests(unittest.TestCase):
         report = make_report(values, 1, 0.01)
         self.assertIn("COHERENCE NUMERIQUE DES PARAMETRES EXAMINES", report)
         self.assertIn("1 decimale(s)", report)
-        self.assertIn("ni la precision", report)
         self.assertIn("VA? = 1.0 mm/s", report)
         self.assertIn("AC? = 2.0 mm/s2", report)
         self.assertIn("AG? = 2.0 mm/s2", report)
@@ -101,12 +100,12 @@ class ParameterCheckTests(unittest.TestCase):
         self.assertIn("VA? est nul", report)
 
 
-   def test_zero_limits_do_not_assert_a_limit_failure_or_protection(self):
-       values = read_parameters(FakeDevice(**{"SL?": "0", "SR?": "0"}), 1)
-       report = make_report(values, 1, 0.01)
-       self.assertIn("VERIFICATION INCOMPLETE", report)
-       self.assertIn("protection par limites", report)
-       self.assertNotIn("INCOHERENCES DETECTEES", report)
+    def test_zero_limits_do_not_assert_a_limit_failure_or_protection(self):
+        values = read_parameters(FakeDevice(**{"SL?": "0", "SR?": "0"}), 1)
+        report = make_report(values, 1, 0.01)
+        self.assertIn("VERIFICATION INCOMPLETE", report)
+        self.assertIn("protection par limites", report)
+        self.assertNotIn("INCOHERENCES DETECTEES", report)
 
 
 if __name__ == "__main__":

@@ -142,15 +142,6 @@ def make_report(values, resolution_mm, minimum_motion_mm=None):
     lines += ["", verdict]
     lines.extend(f"ATTENTION : {text}" for text in problems)
     lines.extend(f"NON VERIFIE : {text}" for text in unknowns)
-    lines += [
-        "",
-        "SN? est une etiquette : sa correspondance avec l'echelle physique doit etre confirmee.",
-        "Ce controle ne valide ni la calibration, ni la precision, ni la repetabilite,",
-        "ni le reglage de l'asservissement ou son erreur de poursuite en mouvement.",
-        "Pour cela : fiche platine/capteur et mesure independante sous charge sont necessaires.",
-        "Ne pas modifier SU, FR, QS ou les gains pour reduire les decimales affichees.",
-        "Le nombre de decimales ne change ni le codeur/resolver ni le paquet UDP float32.",
-    ]
     return "\n".join(lines)
 
 
