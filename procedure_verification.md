@@ -31,13 +31,22 @@ terminal avec un environnement déjà activé. Se placer dans le dossier du proj
 l'environnement local `.venv` :
 
 ```bat
-py -3.12 -m venv .venv
+py -3.12 -E -m venv .venv
 ```
 
-Pour Python 3.13, remplacer `-3.12` par `-3.13`. Le dossier `.venv` est propre
-à chaque ordinateur : il n'est pas partagé dans Git et doit être créé sur le PC
-où l'outil sera utilisé. Les commandes suivantes utilisent directement son
+Pour Python 3.13, remplacer `-3.12` par `-3.13`. L'option `-E` demande à Python
+d'ignorer les variables d'environnement `PYTHONHOME` et `PYTHONPATH`, qui peuvent
+faire chercher une autre installation. Le dossier `.venv` est propre à chaque
+ordinateur : il n'est pas partagé dans Git et doit être créé sur le PC où
+l'outil sera utilisé. Les commandes suivantes utilisent directement son
 interpréteur, sans activation préalable.
+
+Si `-E` ne suffit pas, utiliser `-I` à la place : `-I` est plus strict et
+isole aussi le dossier courant et les variables utilisateur. Par exemple :
+
+```bat
+py -3.13 -I -m venv .venv
+```
 
 ### Si `py -3.12` indique « Unable to create process »
 
@@ -62,7 +71,7 @@ chemin réel et continuer uniquement si la version est bien 3.12 ou 3.13 :
 
 ```bat
 "C:\chemin-reel\python.exe" --version
-"C:\chemin-reel\python.exe" -m venv .venv
+"C:\chemin-reel\python.exe" -E -m venv .venv
 ```
 
 Si aucune installation utilisable n'est trouvée, installer ou réparer Python
