@@ -130,7 +130,8 @@ vitesse en mm/s et l'accélération ainsi que la décélération en mm/s².
 
 `TP` est une lecture de position courante, pas le pas moteur (`FR?`) ni une
 mesure de résolution mécanique. L'interface principale affiche `TP` avec
-quatre décimales ; le nombre de décimales est un format d'affichage.
+deux décimales pour une lecture plus adaptée à l'objectif par défaut de
+0,1 mm ; cet affichage ne règle pas la résolution du contrôleur.
 Le ratio de résolution nomme également le paramètre utilisé (`SU?`, `FR?` ou
 `FR? / QS?`) pour qu'il soit clair d'où vient l'incrément.
 
@@ -158,9 +159,10 @@ celle du pilote EPICS ESP300 ; elle ne prouve pas la résolution mécanique.
 
 Pour une résolution demandée de **1 mm**, le rapport conseille **une décimale
 en mm** (pas d'affichage de 0,1 mm). C'est une convention de lisibilité, pas
-une tolérance d'essai ni une modification automatique de l'interface de
-pilotage : son affichage à quatre décimales et le format UDP float32 restent
-inchangés. L'arrondi ne change ni le codeur ou resolver, ni l'échelle, ni la
+une tolérance d'essai ni une modification des paramètres du contrôleur.
+L'interface principale arrondit la position affichée à deux décimales ; le
+paquet UDP continue d'envoyer les valeurs lues en float32. L'arrondi ne change
+ni le codeur ou resolver, ni l'échelle, ni la
 résolution du contrôleur ou son asservissement. Ne pas modifier SU, FR, QS ou
 les gains PID pour simplement réduire le nombre de décimales affichées.
 

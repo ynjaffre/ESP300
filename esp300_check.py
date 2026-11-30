@@ -265,7 +265,7 @@ class CheckApp(tk.Tk):
             for axis in range(1, 4)
         ]
         self.axis = tk.StringVar(value=self.axis_labels[0])
-        self.resolution = tk.StringVar(value="1")
+        self.resolution = tk.StringVar(value="0.1")
         self.minimum_motion = tk.StringVar()
         self.suggested_su = tk.StringVar()
         fields = [

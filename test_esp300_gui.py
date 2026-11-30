@@ -120,7 +120,7 @@ class UdpFeedbackTests(unittest.TestCase):
         data, _ = listener.recvfrom(1024)
         self.assertEqual(struct.unpack("<4f", data), (1.25, 1.5, 3.25, 3.5))
         self.assertEqual(dev.position.call_count, 2)
-        axes[0].pos.set.assert_called_once_with("1.2500")
+        axes[0].pos.set.assert_called_once_with("1.25")
         app.after.assert_called_once_with(100, app.poll)
 
         sender = app.server

@@ -173,7 +173,7 @@ class App(tk.Tk):
                 self.dev.require_mm(ax.axis)
                 actual_pos = self.dev.position(ax.axis)
                 target_pos = self.dev.target_position(ax.axis)
-                ax.pos.set(f"{actual_pos:.4f}")
+                ax.pos.set(f"{actual_pos:.2f}")
                 values += [actual_pos, target_pos]
             except Exception:
                 ax.pos.set("error")
