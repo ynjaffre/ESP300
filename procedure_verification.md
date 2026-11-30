@@ -25,10 +25,12 @@ plus récent**, sans imposer une version exacte. PyMeasure n'est pas nécessaire
 
 ## Environnement Python et proxy
 
-Dans **PowerShell**, se placer dans le dossier du projet, puis créer
+Ouvrir une nouvelle **Invite de commandes (CMD)**, et non PowerShell ni un
+terminal avec un environnement déjà activé. Se placer dans le dossier du projet
+(avec `cd /d "chemin-du-projet"` si le lecteur change), puis créer
 l'environnement local `.venv` :
 
-```powershell
+```bat
 py -3.12 -m venv .venv
 ```
 
@@ -37,12 +39,46 @@ Pour Python 3.13, remplacer `-3.12` par `-3.13`. Le dossier `.venv` est propre
 où l'outil sera utilisé. Les commandes suivantes utilisent directement son
 interpréteur, sans activation préalable.
 
-Si un proxy est nécessaire pour télécharger les dépendances, renseigner son
-adresse et son port dans **ce même PowerShell**, avant l'installation :
+### Si `py -3.12` indique « Unable to create process »
 
-```powershell
-$env:HTTP_PROXY = "http://adresse-du-proxy:port"
-$env:HTTPS_PROXY = "http://adresse-du-proxy:port"
+Si le message désigne `C:\Program Files\Python312\python.exe` comme introuvable,
+le lanceur `py` tente d'utiliser une installation absente ou déplacée. Passer
+de PowerShell à CMD ne suffit pas à corriger ce chemin.
+
+Dans le nouveau CMD, vérifier les installations disponibles :
+
+```bat
+py -0p
+where python
+```
+
+Ne pas recréer `.venv` depuis le terminal où il est déjà activé. `where python`
+peut afficher un ancien environnement ou un alias WindowsApps : ce n'est pas
+une preuve qu'un Python 3.12 utilisable est installé.
+
+Si un autre chemin vers Python existe, vérifier directement sa version, puis
+l'utiliser pour créer l'environnement. Remplacer le chemin d'exemple par le
+chemin réel et continuer uniquement si la version est bien 3.12 ou 3.13 :
+
+```bat
+"C:\chemin-reel\python.exe" --version
+"C:\chemin-reel\python.exe" -m venv .venv
+```
+
+Si aucune installation utilisable n'est trouvée, installer ou réparer Python
+avec l'installateur officiel indiqué plus haut, puis ouvrir un nouveau CMD.
+Si `.venv` existe déjà, ne pas l'écraser : vérifier d'abord
+`.venv\Scripts\python.exe --version`. S'il est inutilisable, le renommer pour le
+conserver avant de créer le nouvel environnement.
+
+### Proxy facultatif et installation
+
+Si un proxy est nécessaire pour télécharger les dépendances, renseigner son
+adresse et son port dans **ce même CMD**, avant l'installation :
+
+```bat
+set "HTTP_PROXY=http://adresse-du-proxy:port"
+set "HTTPS_PROXY=http://adresse-du-proxy:port"
 ```
 
 Remplacer l'adresse et le port par ceux fournis par le service informatique.
@@ -53,17 +89,17 @@ désactiver la vérification TLS.
 
 Installer ensuite les dépendances :
 
-```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```bat
+.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
 ## Lancement de la vérification
 
 1. Déconnecter ou fermer l'interface de pilotage avant la vérification.
-2. Dans PowerShell, depuis le dossier du projet, lancer :
+2. Dans CMD, depuis le dossier du projet, lancer :
 
-   ```powershell
-   .\.venv\Scripts\python.exe esp300_check.py
+   ```bat
+   .venv\Scripts\python.exe esp300_check.py
    ```
 
 3. Vérifier le port série et le débit : par défaut, **COM14 / 19200 bauds**.
